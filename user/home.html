@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="home.css" />
+</head>
+<body>
+
+  <div class="app">
+
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5 12 3l9 7.5" />
+            <path d="M5 9.5V21h14V9.5" />
+            <path d="M10 21v-6h4v6" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Boarding House</span>
+          <span class="brand-sub">Utility &amp; Rent Billing</span>
+        </div>
+      </div>
+
+      <p class="nav-label">Menu</p>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-target="available-room" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 21V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14" />
+              <path d="M15 11h4a2 2 0 0 1 2 2v8" />
+              <path d="M2 21h20" />
+              <path d="M8 9h2M8 13h2M8 17h2" />
+            </svg>
+          </span>
+          <span class="nav-text">Available Rooms</span>
+        </button>
+
+        <button class="nav-btn" data-target="repair-request" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
+            </svg>
+          </span>
+          <span class="nav-text">Repair Request</span>
+        </button>
+
+        <button class="nav-btn" data-target="bill" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" />
+              <path d="M9 8h6M9 12h6" />
+            </svg>
+          </span>
+          <span class="nav-text">Bill</span>
+          <span class="count" id="billCount" hidden aria-label="Unread notices"></span>
+        </button>
+
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="help-card">
+          <span class="help-title">Need help?</span>
+          <span class="help-text">Contact your landlord for any billing concerns.</span>
+        </div>
+        <button class="logout-btn" id="logoutBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>
+          Log out
+        </button>
+      </div>
+    </aside>
+
+    <div class="overlay" id="overlay"></div>
+
+    <div class="main">
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h10" />
+            </svg>
+          </button>
+          <div class="page-heading">
+           
+            <h1 id="pageTitle">Available Room</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <a class="profile-link" href="profile.html" aria-label="Go to profile" title="View profile">
+            <img
+              id="profileImg"
+              src=""
+              alt="Profile picture"
+              class="profile-img"
+            />
+          </a>
+        </div>
+      </header>
+
+      <main class="content">
+
+        <section class="view active" id="available-room">
+          <div class="room-grid" id="roomList"></div>
+        </section>
+
+        <section class="view" id="repair-request">
+          <form class="card" id="repairForm">
+            <div class="form-grid">
+              <label class="field"><span>What needs repair?</span><input id="repairTitle" type="text" maxlength="80" placeholder="e.g. Leaking faucet" required /></label>
+              <label class="field"><span>Room (optional)</span><input id="repairRoom" type="text" maxlength="40" placeholder="e.g. Room 101" /></label>
+            </div>
+            <label class="field full"><span>Details</span><textarea id="repairDesc" rows="3" maxlength="400" required></textarea></label>
+            <button class="btn primary" type="submit">Send request</button>
+          </form>
+          <div class="list" id="repairList"></div>
+        </section>
+
+        <section class="view" id="bill">
+          <div class="list" id="notifList"></div>
+          <div class="list" id="billList"></div>
+        </section>
+
+
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="home.js"></script>
+</body>
+</html>

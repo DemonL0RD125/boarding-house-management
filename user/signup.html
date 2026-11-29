@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="home.css" />
+  <link rel="stylesheet" href="login.css" />
+  <link rel="stylesheet" href="signup.css" />
+  <title>Sign up</title>
+</head>
+<body>
+  <main class="login-wrap">
+    <form class="login-card wide" id="signupForm" novalidate>
+      <div class="brand login-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+        </div>
+        <div class="brand-text"><span class="brand-title">Boarding House</span><span class="brand-sub">Utility &amp; Rent Billing</span></div>
+      </div>
+      <div class="steps"><span class="step-dot on"></span><span class="step-dot"></span><span class="step-text">Step 1 of 2: Personal details</span></div>
+      <h1>Create your account</h1>
+      <div class="login-msg" id="msg" role="alert" hidden></div>
+
+      <div class="row three">
+        <label class="field"><span>First name</span><input id="firstName" type="text" autocomplete="given-name" maxlength="40" required /></label>
+        <label class="field"><span>Middle name</span><input id="middleName" type="text" autocomplete="additional-name" maxlength="40" /></label>
+        <label class="field"><span>Last name</span><input id="lastName" type="text" autocomplete="family-name" maxlength="40" required /></label>
+      </div>
+
+      <div class="row two">
+        <div class="field cal-field"><span>Birth date</span>
+          <button class="date-btn" id="dateBtn" type="button" aria-haspopup="dialog" aria-expanded="false">Select birth date</button>
+          <div class="calendar" id="calendar" role="dialog" aria-label="Choose birth date" hidden></div>
+        </div>
+        <label class="field"><span>Age</span><input id="age" type="text" readonly placeholder="Filled in automatically" /></label>
+      </div>
+
+      <label class="field"><span>Mobile number</span><input id="mobile" type="tel" inputmode="numeric" placeholder="09XXXXXXXXX" maxlength="11" autocomplete="tel" required /></label>
+
+      <div class="row three">
+        <label class="field"><span>Street</span><input id="street" type="text" autocomplete="address-line1" required /></label>
+        <label class="field"><span>Barangay</span><input id="brgy" type="text" required /></label>
+        <label class="field"><span>City</span><input id="city" type="text" autocomplete="address-level2" required /></label>
+      </div>
+
+      <div class="actions"><a class="btn" href="login.html">Back</a><button class="btn primary" type="submit">Next</button></div>
+      <p class="switch">Already have an account? <a href="login.html">Log in</a></p>
+    </form>
+  </main>
+  <script type="module" src="signup.js"></script>
+</body>
+</html>

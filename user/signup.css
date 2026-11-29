@@ -1,0 +1,86 @@
+.row { display: grid; gap: 14px; }
+.row.two { grid-template-columns: 1fr 1fr; }
+.row.three { grid-template-columns: repeat(3, 1fr); }
+
+.cal-field { position: relative; }
+
+.date-btn {
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  color: var(--text-muted);
+  background: var(--surface-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.date-btn.filled { color: var(--text); }
+.date-btn:hover { border-color: var(--primary); }
+.date-btn:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+
+.calendar {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  width: 300px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  animation: rise 0.2s var(--ease);
+}
+
+.calendar[hidden] { display: none; }
+.cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+
+.cal-nav {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cal-nav:hover:not(:disabled) { background: var(--surface-soft); }
+.cal-nav:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.cal-head select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-dow { padding: 6px 0; font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+
+.cal-day {
+  aspect-ratio: 1;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cal-day:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-dark); }
+.cal-day.sel { background: var(--primary); color: #fff; }
+.cal-day:disabled { color: var(--border-strong); cursor: not-allowed; }
+.cal-nav:focus-visible, .cal-day:focus-visible, .cal-head select:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+
+@media (max-width: 560px) {
+  .row.three, .row.two { grid-template-columns: 1fr; }
+  .calendar { width: 100%; }
+}

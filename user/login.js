@@ -1,0 +1,71 @@
+import { auth, db } from "../firebase-config.js";
+import {
+  onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const HOME = "home.html";
+const $ = (id) => document.getElementById(id);
+let busy = false;
+
+const say = (text, ok = false) => {
+  const box = $("msg");
+  box.textContent = text;
+  box.className = "login-msg" + (ok ? " ok" : "");
+  box.hidden = false;
+};
+
+const errors = {
+  "auth/invalid-credential": "Incorrect email or password.",
+  "auth/invalid-email": "Enter a valid email address.",
+  "auth/user-disabled": "This account has been disabled. Contact your landlord.",
+  "auth/too-many-requests": "Too many attempts. Wait a moment and try again.",
+  "auth/network-request-failed": "No connection. Check your internet and try again."
+};
+
+const isAdmin = async (uid) => {
+  const snap = await getDoc(doc(db, "users", uid));
+  return snap.exists() && snap.data().role === "admin";
+};
+
+document.querySelectorAll("[data-toggle]").forEach((b) =>
+  b.addEventListener("click", () => {
+    const input = $(b.dataset.toggle);
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.textContent = show ? "Hide" : "Show";
+  })
+);
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("msg").hidden = true;
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!email || !password) return say("Enter your email and password.");
+  busy = true;
+  $("loginBtn").disabled = true;
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    if (await isAdmin(cred.user.uid)) {
+      await signOut(auth);
+      throw { code: "admin" };
+    }
+    location.href = HOME;
+  } catch (err) {
+    say(err.code === "admin" ? "This is an admin account. Use the admin login page." : errors[err.code] || "Could not log in. Try again.");
+    busy = false;
+    $("loginBtn").disabled = false;
+  }
+});
+
+$("forgotBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) return say("Enter your email above, then click Forgot password.");
+  try {
+    await sendPasswordResetEmail(auth, email);
+    say("If an account exists for that email, a reset link is on its way.", true);
+  } catch (err) {
+    say(errors[err.code] || "Could not send the reset email. Try again.");
+  }
+});

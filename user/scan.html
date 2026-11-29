@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Time In / Out | Boarding House</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="home.css" />
+  <link rel="stylesheet" href="scan.css" />
+</head>
+<body>
+  <main class="scan-wrap">
+    <section class="scan-card" aria-live="polite">
+      <div class="brand scan-brand">
+        <div class="brand-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg></div>
+        <div class="brand-text"><span class="brand-title">Boarding House</span><span class="brand-sub">Utility &amp; Rent Billing</span></div>
+      </div>
+      <div class="scan-icon load" id="icon"><span class="spinner"></span></div>
+      <h1 id="title">Checking your scan...</h1>
+      <p id="text">Please wait a moment.</p>
+      <div class="scan-actions" id="actions" hidden>
+        <a class="btn primary" href="home.html">Go to dashboard</a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="scan.js"></script>
+</body>
+</html>

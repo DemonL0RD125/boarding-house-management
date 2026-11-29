@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="profile.css" />
+</head>
+<body class="profile-page">
+  <div class="bg-orb orb-a" aria-hidden="true"></div>
+  <div class="bg-orb orb-b" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="back-btn" href="/user/home.html">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      <span>Back</span>
+    </a>
+    <h1>Profile</h1>
+    <span class="top-spacer"></span>
+  </header>
+
+  <main class="profile-wrap">
+    <section class="card" id="profileCard">
+      <div class="profile-head">
+        <button class="avatar-btn" id="avatarBtn" type="button" aria-label="Change profile picture">
+          <img id="avatarImg" alt="Profile picture" />
+          <span class="avatar-edit" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
+          </span>
+        </button>
+        <input id="fileInput" type="file" accept="image/*" hidden />
+        <div class="hero-text">
+          <span class="eyebrow">Account</span>
+          <h2 id="displayName">Loading...</h2>
+          <p id="displayEmail" class="muted"></p>
+        </div>
+      </div>
+
+      <div class="login-msg" id="msg" role="alert" hidden></div>
+
+      <dl class="info-list">
+        <div class="info-row">
+          <span class="info-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+          </span>
+          <div class="info-body"><dt>Name</dt><dd id="fullName">Loading...</dd></div>
+        </div>
+        <div class="info-row">
+          <span class="info-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>
+          </span>
+          <div class="info-body"><dt>Mobile number</dt><dd id="mobile">Loading...</dd></div>
+        </div>
+        <div class="info-row">
+          <span class="info-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
+          </span>
+          <div class="info-body"><dt>Address</dt><dd id="address">Loading...</dd></div>
+        </div>
+      </dl>
+
+    </section>
+  </main>
+
+  <div class="modal" id="cropModal" role="dialog" aria-modal="true" aria-label="Adjust profile picture" hidden>
+    <div class="modal-card">
+      <h3>Adjust your photo</h3>
+      <p class="muted">Drag to reposition. Use the slider to zoom.</p>
+      <canvas id="cropCanvas" width="280" height="280"></canvas>
+      <input id="zoom" type="range" min="1" max="3" step="0.01" value="1" aria-label="Zoom" />
+      <div class="modal-actions">
+        <button class="btn" id="cropCancel" type="button">Cancel</button>
+        <button class="btn primary" id="cropSave" type="button">Save photo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="profile.js"></script>
+</body>
+</html>

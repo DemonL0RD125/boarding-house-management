@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="home.css" />
+  <link rel="stylesheet" href="login.css" />
+  <link rel="stylesheet" href="signup2.css" />
+  <title>Sign up</title>
+</head>
+<body>
+  <main class="login-wrap">
+    <form class="login-card" id="signupForm" novalidate>
+      <div class="brand login-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
+        </div>
+        <div class="brand-text"><span class="brand-title">Boarding House</span><span class="brand-sub">Utility &amp; Rent Billing</span></div>
+      </div>
+      <div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-text">Step 2 of 2: Account details</span></div>
+      <h1>Set up your login</h1>
+      <div class="login-msg" id="msg" role="alert" hidden></div>
+      <label class="field"><span>Email</span><input id="email" type="email" autocomplete="email" required autofocus /></label>
+      <label class="field"><span>Password</span>
+        <div class="pw-wrap"><input id="password" type="password" autocomplete="new-password" minlength="8" required /><button class="pw-toggle" type="button" data-toggle="password">Show</button></div>
+        <small class="hint">At least 8 characters.</small>
+      </label>
+      <label class="field"><span>Confirm password</span>
+        <div class="pw-wrap"><input id="confirm" type="password" autocomplete="new-password" required /><button class="pw-toggle" type="button" data-toggle="confirm">Show</button></div>
+      </label>
+      <div class="actions"><a class="btn" href="signup.html">Back</a><button class="btn primary" id="submitBtn" type="submit">Sign up</button></div>
+    </form>
+  </main>
+  <script type="module" src="signup2.js"></script>
+</body>
+</html>
