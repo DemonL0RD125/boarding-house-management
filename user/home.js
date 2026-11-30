@@ -12,7 +12,7 @@ const when = (ts) => (ts && ts.toDate ? ts.toDate().toLocaleString("en-PH", { da
 const newest = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
 const empty = (title, text) => `<div class="empty-card"><h3>${title}</h3><p>${text}</p></div>`;
 
-const navButtons = document.querySelectorAll(".nav-btn");
+const navButtons = document.querySelectorAll(".nav-btn[data-target]");
 const views = document.querySelectorAll(".view");
 const pageTitle = $("pageTitle");
 const sidebar = $("sidebar");
