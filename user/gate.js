@@ -1,14 +1,14 @@
 import { auth, db } from "../firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { doc, onSnapshot, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, onSnapshot, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const LOGIN_PAGE = "login.html";
 const ROTATE_SECONDS = 30;
 const GATE = doc(db, "gate", "current");
 const $ = (id) => document.getElementById(id);
 
-let shown = "";     
-let updatedMs = 0;   
+let shown = "";    
+let updatedMs = 0;  
 let busy = false;
 let lastTry = 0;
 
@@ -29,7 +29,7 @@ const goLogin = (reason) => {
 };
 
 const draw = (code) => {
-  const url = new URL("scan.html", location.href);
+  const url = new URL("../user/scan.html", location.href);
   url.searchParams.set("c", code);
   const qr = qrcode(0, "M");
   qr.addData(url.href);
@@ -39,9 +39,6 @@ const draw = (code) => {
   $("qrMsg").hidden = true;
 };
 
-// Every open gate page shows the SAME shared code and any of them may rotate it.
-// The transaction + Firestore rules make sure only one rotation wins per window,
-// so several open pages never fight each other.
 const rotate = async () => {
   if (busy || Date.now() - lastTry < 4000) return;
   busy = true;
@@ -55,7 +52,7 @@ const rotate = async () => {
       tx.set(GATE, { code: makeCode(), prev: cur.code || "", updatedAt: serverTimestamp() });
     });
   } catch (err) {
-    // permission-denied here usually just means another page rotated first
+    
     console.warn("[gate] rotate skipped:", err.code || err.message);
   }
   busy = false;
@@ -85,14 +82,23 @@ const start = () => {
     (err) => {
       console.error(err);
       fail(err.code === "permission-denied"
-        ? "Firestore rules don't allow this account to use the gate code yet. Publish the updated rules."
+        ? "Firestore rules blocked reading the gate code. Publish the latest rules."
         : "Could not load the gate code: " + (err.code || err.message));
     }
   );
   setInterval(tick, 250);
 };
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   if (!user) return goLogin("You're not signed in on " + location.origin + " (each address keeps its own login).");
-  start();
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    if (!snap.exists() || snap.data().role !== "admin") return fail("The gate QR is for admins only. You're signed in as " + user.email + ".");
+    start();
+  } catch (err) {
+    console.error(err);
+    fail(err.code === "permission-denied"
+      ? "Firestore rules blocked reading your users document."
+      : "Could not verify your account: " + (err.code || err.message));
+  }
 });

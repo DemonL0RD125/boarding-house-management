@@ -18,6 +18,10 @@
         <div class="brand-text"><span class="brand-title">Boarding House</span><span class="brand-sub">Utility &amp; Rent Billing</span></div>
       </div>
       <div class="scan-icon load" id="icon"><span class="spinner"></span></div>
+      <div class="scan-cam" id="cam" hidden>
+        <video id="video" playsinline muted></video>
+        <div class="scan-frame" aria-hidden="true"></div>
+      </div>
       <h1 id="title">Checking your scan...</h1>
       <p id="text">Please wait a moment.</p>
       <div class="scan-actions" id="actions" hidden>
@@ -25,6 +29,7 @@
       </div>
     </section>
   </main>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <script type="module" src="scan.js"></script>
 </body>
 </html>

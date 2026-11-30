@@ -419,7 +419,7 @@ const initDueCalendar = () => {
 
 const bindUi = () => {
   const resetDue = initDueCalendar();
-  document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => showView(b.dataset.target, b.dataset.title)));
+  document.querySelectorAll(".nav-btn[data-target]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.target, b.dataset.title)));
   $("menuToggle").addEventListener("click", () => {
     $("sidebar").classList.add("open");
     $("overlay").classList.add("show");
@@ -525,6 +525,14 @@ const start = () => {
 };
 
 bindUi();
+
+const openFromHash = () => {
+  const btn = [...document.querySelectorAll(".nav-btn[data-target]")].find((b) => b.dataset.target === location.hash.slice(1));
+  if (btn) showView(btn.dataset.target, btn.dataset.title);
+};
+
+openFromHash();
+window.addEventListener("hashchange", openFromHash);
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) return (location.href = LOGIN_PAGE);

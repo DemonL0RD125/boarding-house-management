@@ -432,3 +432,5 @@
     color: var(--text-muted);
   }
 }
+
+:where(a.nav-btn) { color: inherit; text-decoration: none; }
