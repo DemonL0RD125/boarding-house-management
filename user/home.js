@@ -97,7 +97,7 @@ const renderRooms = () => {
           ? `<button class="btn sm" type="button" disabled>${r.status === "reserved" ? "Already reserved" : "Not available"}</button>`
           : mine
             ? `<button class="btn sm" type="button" disabled>Request pending</button>`
-            : `<button class="btn primary sm" data-reserve="${r.id}" type="button">Reserve room</button>`;
+            : `<button class="btn primary sm" data-reserve="${r.id}" type="button">Reserve</button>`;
         return `<article class="room-card">
           <div class="room-top"><div><div class="room-name">${esc(r.name)}</div>
           <div class="room-meta">${r.floor === 1 ? "1st" : "2nd"} floor &bull; ${r.bedType === "double" ? `Double deck (${capacity(r)} beds)` : "Single bed"}</div></div>
