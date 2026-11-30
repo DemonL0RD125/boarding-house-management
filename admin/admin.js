@@ -32,7 +32,10 @@ const run = async (fn, okMsg) => {
 const fmtDate = (ts) => (ts && ts.toDate ? ts.toDate().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "");
 const byNewest = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
 const capacity = (r) => (r.bedType === "double" ? r.decks * 2 : 1);
-const userName = (u) => u.fullName || u.name || u.displayName || u.email || u.id;
+const userName = (u) =>
+  u.fullName ||
+  [u.firstName, u.middleName, u.lastName].filter(Boolean).join(" ") ||
+  u.name || u.displayName || u.email || u.id;
 
 const statusLabel = (r) => {
   if (r.status === "occupied" && r.bedType === "double") return `Occupied ${r.occupants || 0}/${capacity(r)}`;
@@ -140,6 +143,61 @@ const renderLogs = () => {
         </div>`;
       }).join("")
     : empty("No time in or out records yet");
+};
+
+const gl = { filter: "all", q: "" };
+
+const initials = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
+const stayLabel = (from, to) => {
+  const mins = Math.max(0, Math.round((to - from) / 60000));
+  const h = Math.floor(mins / 60);
+  return h ? `${h}h ${mins % 60}m` : `${mins}m`;
+};
+
+const renderGateLog = () => {
+  const people = new Map(state.users.map((u) => [u.id, u]));
+  const nameOf = (l) => (people.has(l.userId) ? userName(people.get(l.userId)) : "Unknown tenant");
+  const logs = [...state.logs].sort((a, b) => (b.timeIn?.seconds || 0) - (a.timeIn?.seconds || 0));
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const isToday = (l) => l.timeIn?.toDate && l.timeIn.toDate() >= midnight;
+  const inside = logs.filter((l) => !l.timeOut).length;
+  const today = logs.filter(isToday).length;
+
+  $("glInside").textContent = `${inside} inside now`;
+  $("glToday").textContent = `${today} timed in today`;
+  $("countInside").hidden = !inside;
+  $("countInside").textContent = inside;
+
+  const q = gl.q.trim().toLowerCase();
+  const rows = logs.filter((l) => {
+    if (gl.filter === "inside" && l.timeOut) return false;
+    if (gl.filter === "out" && !l.timeOut) return false;
+    if (gl.filter === "today" && !isToday(l)) return false;
+    return !q || nameOf(l).toLowerCase().includes(q);
+  });
+
+  if (!rows.length) {
+    $("glList").innerHTML = empty(logs.length ? "No matching records" : "No gate activity yet");
+    return;
+  }
+
+  $("glList").innerHTML =
+    `<div class="gl-row gl-headrow" aria-hidden="true"><span>Tenant</span><span>Time in</span><span>Time out</span><span>Stayed</span><span>Status</span></div>` +
+    rows.slice(0, 300).map((l) => {
+      const u = people.get(l.userId);
+      const out = !!l.timeOut;
+      const stay = out && l.timeIn?.toDate ? stayLabel(l.timeIn.toDate(), l.timeOut.toDate()) : "-";
+      return `<div class="gl-row">
+        <div class="gl-who"><span class="gl-avatar" aria-hidden="true">${esc(initials(nameOf(l)))}</span>
+          <div class="gl-id"><div class="gl-name">${esc(nameOf(l))}</div><div class="gl-sub">${esc(u?.mobile || "No contact number")}</div></div></div>
+        <div class="gl-cell" data-label="Time in">${fmtDate(l.timeIn) || "-"}</div>
+        <div class="gl-cell" data-label="Time out">${out ? fmtDate(l.timeOut) : "Still inside"}</div>
+        <div class="gl-cell" data-label="Stayed">${stay}</div>
+        <span class="badge ${out ? "rejected" : "confirmed"}">${out ? "Out" : "Inside"}</span>
+      </div>`;
+    }).join("");
 };
 
 const renderUsers = () => {
@@ -370,6 +428,18 @@ const bindUi = () => {
   $("logoutBtn").addEventListener("click", () => signOut(auth).then(() => (location.href = LOGIN_PAGE)));
   document.addEventListener("click", handleAction);
 
+  $("glFilter").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    gl.filter = chip.dataset.filter;
+    document.querySelectorAll("#glFilter .chip").forEach((c) => c.classList.toggle("active", c === chip));
+    renderGateLog();
+  });
+  $("glSearch").addEventListener("input", (e) => {
+    gl.q = e.target.value;
+    renderGateLog();
+  });
+
   $("roomBed").addEventListener("change", (e) => ($("deckField").hidden = e.target.value !== "double"));
 
   $("floorFilter").addEventListener("click", (e) => {
@@ -443,10 +513,14 @@ const start = () => {
   listen("reservations", "reservations", renderReservations);
   listen("repairs", "repairs", renderRepairs);
   listen("bills", "bills", renderBills);
-  listen("timelogs", "logs", renderLogs);
+  listen("timelogs", "logs", () => {
+    renderLogs();
+    renderGateLog();
+  });
   listen("users", "users", () => {
     renderUsers();
     renderLogs();
+    renderGateLog();
   });
 };
 

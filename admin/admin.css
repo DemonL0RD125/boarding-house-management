@@ -353,3 +353,82 @@
 
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 800px; margin-bottom: 18px; }
 .item-end .badge { align-self: flex-end; }
+
+/* ---------- Gate log ---------- */
+.gl-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; max-width: 900px; margin-bottom: 14px; }
+.gl-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.gl-search { width: 260px; max-width: 100%; }
+#gate-log .filters { max-width: 900px; }
+
+.gl-table {
+  max-width: 900px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.gl-table > .empty-card { margin: 0; border: 0; box-shadow: none; }
+
+.gl-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.7fr) 1.25fr 1.25fr 0.7fr 76px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.gl-row:first-child { border-top: 0; }
+.gl-row:not(.gl-headrow):hover { background: var(--surface-soft); }
+
+.gl-headrow {
+  padding-top: 11px;
+  padding-bottom: 11px;
+  background: var(--surface-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gl-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+.gl-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.gl-id { min-width: 0; }
+.gl-name { font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
+.gl-sub { margin-top: 1px; font-size: 12.5px; color: var(--text-soft); }
+.gl-cell { color: var(--text); font-weight: 500; }
+.gl-row .badge { justify-self: end; text-align: center; }
+
+@media (max-width: 720px) {
+  .gl-headrow { display: none; }
+  .gl-row { grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 16px; }
+  .gl-who { grid-column: 1 / -1; }
+  .gl-row .badge { grid-column: 1 / -1; justify-self: start; }
+  .gl-cell::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+}
