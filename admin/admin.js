@@ -127,25 +127,7 @@ const ageOf = (u) => {
   return a;
 };
 
-const renderLogs = () => {
-  const logs = [...state.logs].sort((a, b) => (b.timeIn?.seconds || 0) - (a.timeIn?.seconds || 0));
-  $("insideCount").textContent = `${logs.filter((l) => !l.timeOut).length} inside now`;
-  $("logList").innerHTML = logs.length
-    ? logs.slice(0, 200).map((l) => {
-        const u = state.users.find((x) => x.id === l.userId);
-        const inside = !l.timeOut;
-        return `<div class="item">
-          <div class="item-main"><div class="item-title">${u ? esc(userName(u)) : "Unknown tenant"}</div>
-          <div class="item-sub">Age ${esc(u ? ageOf(u) || "-" : "-")} &bull; ${esc(u?.mobile || "No contact number")}</div>
-          <div class="item-sub">Time in: ${fmtDate(l.timeIn)}</div>
-          <div class="item-sub">Time out: ${inside ? "Still inside" : fmtDate(l.timeOut)}</div></div>
-          <span class="badge ${inside ? "confirmed" : "rejected"}">${inside ? "Inside" : "Out"}</span>
-        </div>`;
-      }).join("")
-    : empty("No time in or out records yet");
-};
-
-const gl = { filter: "all", q: "" };
+const gl = { filter: "all", q: "", uid: "" };
 
 const initials = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 
@@ -155,7 +137,74 @@ const stayLabel = (from, to) => {
   return h ? `${h}h ${mins % 60}m` : `${mins}m`;
 };
 
+const timeOf = (ts) => (ts?.toDate ? ts.toDate().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "-");
+const dayOf = (ts) => (ts?.toDate ? ts.toDate().toLocaleDateString("en-PH", { dateStyle: "medium" }) : "-");
+
+const resetGateLogPane = () => {
+  gl.uid = "";
+  $("glMain").hidden = false;
+  $("glDetail").hidden = true;
+};
+
+const renderTenant = () => {
+  if (!gl.uid) return;
+  const u = state.users.find((x) => x.id === gl.uid);
+  const name = u ? userName(u) : "Unknown tenant";
+  const mine = state.logs.filter((l) => l.userId === gl.uid).sort((a, b) => (b.timeIn?.seconds || 0) - (a.timeIn?.seconds || 0));
+  const inside = mine.length > 0 && !mine[0].timeOut;
+  const done = mine.filter((l) => l.timeOut?.toDate && l.timeIn?.toDate);
+  const avg = done.length ? done.reduce((sum, l) => sum + (l.timeOut.toDate() - l.timeIn.toDate()), 0) / done.length : 0;
+  const lastOut = mine.filter((l) => l.timeOut).sort((a, b) => (b.timeOut.seconds || 0) - (a.timeOut.seconds || 0))[0];
+
+  $("tmHead").innerHTML = `<span class="gl-avatar tm-avatar" aria-hidden="true">${esc(initials(name))}</span>
+    <div class="tm-id"><div class="tm-name">${esc(name)}</div>
+    <div class="gl-sub">Age ${esc(u ? ageOf(u) || "-" : "-")} &bull; ${esc(u?.mobile || "No contact number")}</div></div>
+    <span class="badge ${inside ? "confirmed" : "rejected"}">${inside ? "Inside now" : "Out"}</span>`;
+
+  const stats = [
+    ["Status", inside ? "Inside" : "Out"],
+    ["Total visits", mine.length],
+    ["Last time in", fmtDate(mine[0]?.timeIn) || "-"],
+    ["Last time out", lastOut ? fmtDate(lastOut.timeOut) : "-"],
+    ["Average stay", done.length ? stayLabel(0, avg) : "-"]
+  ];
+  $("tmStats").innerHTML = stats.map(([label, value]) => `<div class="tm-stat"><span>${label}</span><strong>${esc(value)}</strong></div>`).join("");
+
+  $("tmList").innerHTML = mine.length
+    ? `<div class="gl-row gl-headrow" aria-hidden="true"><span>Date</span><span>Time in</span><span>Time out</span><span>Stayed</span><span>Status</span></div>` +
+      mine.slice(0, 300).map((l) => {
+        const tin = l.timeIn?.toDate ? l.timeIn.toDate() : null;
+        const tout = l.timeOut?.toDate ? l.timeOut.toDate() : null;
+        const out = !!l.timeOut;
+        const outText = !out ? "Still inside" : tin && tin.toDateString() === tout?.toDateString() ? timeOf(l.timeOut) : `${dayOf(l.timeOut)}, ${timeOf(l.timeOut)}`;
+        return `<div class="gl-row">
+          <div class="gl-cell gl-date" data-label="Date">${dayOf(l.timeIn)}</div>
+          <div class="gl-cell" data-label="Time in">${timeOf(l.timeIn)}</div>
+          <div class="gl-cell" data-label="Time out">${outText}</div>
+          <div class="gl-cell" data-label="Stayed">${out && tin && tout ? stayLabel(tin, tout) : "-"}</div>
+          <span class="badge ${out ? "rejected" : "confirmed"}">${out ? "Out" : "Inside"}</span>
+        </div>`;
+      }).join("")
+    : empty("No time in or out records for this tenant");
+};
+
+const openTenant = (uid) => {
+  gl.uid = uid;
+  $("glMain").hidden = true;
+  $("glDetail").hidden = false;
+  $("pageTitle").textContent = "Time Monitoring";
+  renderTenant();
+  window.scrollTo({ top: 0 });
+};
+
+const closeTenant = () => {
+  resetGateLogPane();
+  $("pageTitle").textContent = "Gate Log";
+  renderGateLog();
+};
+
 const renderGateLog = () => {
+  renderTenant();
   const people = new Map(state.users.map((u) => [u.id, u]));
   const nameOf = (l) => (people.has(l.userId) ? userName(people.get(l.userId)) : "Unknown tenant");
   const logs = [...state.logs].sort((a, b) => (b.timeIn?.seconds || 0) - (a.timeIn?.seconds || 0));
@@ -189,7 +238,7 @@ const renderGateLog = () => {
       const u = people.get(l.userId);
       const out = !!l.timeOut;
       const stay = out && l.timeIn?.toDate ? stayLabel(l.timeIn.toDate(), l.timeOut.toDate()) : "-";
-      return `<div class="gl-row">
+      return `<div class="gl-row" data-uid="${esc(l.userId)}" role="button" tabindex="0" title="Open time monitoring">
         <div class="gl-who"><span class="gl-avatar" aria-hidden="true">${esc(initials(nameOf(l)))}</span>
           <div class="gl-id"><div class="gl-name">${esc(nameOf(l))}</div><div class="gl-sub">${esc(u?.mobile || "No contact number")}</div></div></div>
         <div class="gl-cell" data-label="Time in">${fmtDate(l.timeIn) || "-"}</div>
@@ -311,6 +360,7 @@ const handleAction = (e) => {
 };
 
 const showView = (target, title) => {
+  resetGateLogPane();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === target));
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.target === target));
   $("pageTitle").textContent = title;
@@ -439,6 +489,18 @@ const bindUi = () => {
     gl.q = e.target.value;
     renderGateLog();
   });
+  $("glList").addEventListener("click", (e) => {
+    const row = e.target.closest("[data-uid]");
+    if (row) openTenant(row.dataset.uid);
+  });
+  $("glList").addEventListener("keydown", (e) => {
+    const row = e.target.closest("[data-uid]");
+    if (row && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      openTenant(row.dataset.uid);
+    }
+  });
+  $("glBack").addEventListener("click", closeTenant);
 
   $("roomBed").addEventListener("change", (e) => ($("deckField").hidden = e.target.value !== "double"));
 
@@ -513,13 +575,9 @@ const start = () => {
   listen("reservations", "reservations", renderReservations);
   listen("repairs", "repairs", renderRepairs);
   listen("bills", "bills", renderBills);
-  listen("timelogs", "logs", () => {
-    renderLogs();
-    renderGateLog();
-  });
+  listen("timelogs", "logs", renderGateLog);
   listen("users", "users", () => {
     renderUsers();
-    renderLogs();
     renderGateLog();
   });
 };

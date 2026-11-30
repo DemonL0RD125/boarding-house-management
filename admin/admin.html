@@ -45,10 +45,6 @@
           <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg></span>
           <span class="nav-text">User Bills</span>
         </button>
-        <button class="nav-btn" data-target="time-monitoring" data-title="Time Monitoring" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM21 14v.01M14 21h.01M17 21h4v-4" /></svg></span>
-          <span class="nav-text">Time Monitoring</span>
-        </button>
         <button class="nav-btn" data-target="gate-log" data-title="Gate Log" type="button">
           <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /><path d="M10 17l5-5-5-5" /><path d="M15 12H3" /></svg></span>
           <span class="nav-text">Gate Log</span>
@@ -118,29 +114,34 @@
         </section>
 
 
-        <section class="view" id="time-monitoring">
-          <div class="toolbar">
-            <span class="badge confirmed" id="insideCount">0 inside now</span>
-            <a class="btn primary" href="gate.html">Open gate QR</a>
-          </div>
-          <div class="list" id="logList"></div>
-        </section>
-
         <section class="view" id="gate-log">
-          <div class="gl-head">
-            <div class="gl-stats">
-              <span class="badge confirmed" id="glInside">0 inside now</span>
-              <span class="badge" id="glToday">0 timed in today</span>
+          <div id="glMain">
+            <div class="gl-head">
+              <div class="gl-stats">
+                <span class="badge confirmed" id="glInside">0 inside now</span>
+                <span class="badge" id="glToday">0 timed in today</span>
+              </div>
+              <label class="field gl-search"><input id="glSearch" type="search" placeholder="Search tenant name" aria-label="Search tenant" autocomplete="off" /></label>
             </div>
-            <label class="field gl-search"><input id="glSearch" type="search" placeholder="Search tenant name" aria-label="Search tenant" autocomplete="off" /></label>
+            <div class="filters" id="glFilter">
+              <button class="chip active" data-filter="all" type="button">All</button>
+              <button class="chip" data-filter="inside" type="button">Inside now</button>
+              <button class="chip" data-filter="out" type="button">Timed out</button>
+              <button class="chip" data-filter="today" type="button">Today</button>
+            </div>
+            <p class="gl-hint">Click a tenant to open their time monitoring.</p>
+            <div class="gl-table" id="glList"></div>
           </div>
-          <div class="filters" id="glFilter">
-            <button class="chip active" data-filter="all" type="button">All</button>
-            <button class="chip" data-filter="inside" type="button">Inside now</button>
-            <button class="chip" data-filter="out" type="button">Timed out</button>
-            <button class="chip" data-filter="today" type="button">Today</button>
+
+          <div id="glDetail" hidden>
+            <button class="btn sm gl-back" id="glBack" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+              Back to Gate Log
+            </button>
+            <div class="tm-head" id="tmHead"></div>
+            <div class="tm-stats" id="tmStats"></div>
+            <div class="gl-table" id="tmList"></div>
           </div>
-          <div class="gl-table" id="glList"></div>
         </section>
 
         <section class="view" id="user-bills">
