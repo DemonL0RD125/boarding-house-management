@@ -94,7 +94,14 @@ body {
 .timer-bar span {
   display: block;
   height: 100%;
-  width: 100%;
+  width: 0;
   background: var(--primary);
   transition: width 0.25s linear;
+}
+.gate-btn {
+  width: 300px;
+  max-width: 100%;
+  gap: 8px;
+  padding: 13px 18px;
+  font-size: 14.5px;
 }
