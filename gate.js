@@ -2,7 +2,7 @@ import { auth, db } from "../firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const LOGIN_PAGE = "login.html";
+const LOGIN_PAGE = "admin/login.html";
 const EXPIRE_SECONDS = 30;
 const GATE = doc(db, "gate", "current");
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ const goLogin = (reason) => {
 };
 
 const draw = (code) => {
-  const url = new URL("../user/scan.html", location.href);
+  const url = new URL("user/scan.html", location.href);
   url.searchParams.set("c", code);
   const qr = qrcode(0, "M");
   qr.addData(url.href);
