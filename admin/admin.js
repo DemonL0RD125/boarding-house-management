@@ -136,6 +136,14 @@ function closeSidebar() { sidebar.classList.remove("open"); overlay.classList.re
 $("#menuToggle").addEventListener("click", openSidebar);
 overlay.addEventListener("click", closeSidebar);
 
+const gl = { filter: "all", q: "", uid: "" };
+
+function resetGatePane() {
+  gl.uid = "";
+  $("#glDetail").hidden = true;
+  $("#glMain").hidden = false;
+}
+
 function showSection(id) {
   const btn = $(`.nav-btn[data-target="${id}"]`);
   const view = document.getElementById(id);
@@ -147,6 +155,7 @@ function showSection(id) {
   const title = $(".nav-text", btn).textContent;
   $("#pageTitle").textContent = title;
   document.title = `${title} | Admin | Boarding House Utility & Rent Billing System`;
+  resetGatePane();
 }
 $$(".nav-btn[data-target]").forEach((btn) =>
   btn.addEventListener("click", () => {
@@ -200,7 +209,7 @@ function showGate({ title, text, login = true, signOutBtn = false }) {
 }
 const hideGate = () => { $("#gate").hidden = true; };
 
-const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [] };
+const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [], logs: [] };
 let floorFilter = "all";
 let adminEmail = "";
 let started = false;
@@ -967,6 +976,182 @@ function renderPayments() {
     : emptyRow("No payments yet", "Payments will be recorded here when bills are marked as paid.", ICON.card);
 }
 
+const tsDate = (ts) => (ts && typeof ts.toDate === "function" ? ts.toDate() : null);
+const glStamp = (ts) => {
+  const d = tsDate(ts);
+  return d ? d.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "-";
+};
+const glTime = (ts) => {
+  const d = tsDate(ts);
+  return d ? d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "-";
+};
+const glDay = (ts) => {
+  const d = tsDate(ts);
+  return d ? d.toLocaleDateString("en-PH", { dateStyle: "medium" }) : "-";
+};
+const glSecs = (ts) => tsDate(ts)?.getTime() || 0;
+const stayLabel = (from, to) => {
+  const mins = Math.max(0, Math.round((to - from) / 60000));
+  const h = Math.floor(mins / 60);
+  return h ? `${h}h ${mins % 60}m` : `${mins}m`;
+};
+const glName = (u) =>
+  u.name || u.fullName || u.fullname ||
+  [u.firstName, u.middleName, u.lastName].map((p) => String(p || "").trim()).filter(Boolean).join(" ") ||
+  displayName(u);
+const ageOf = (u) => {
+  if (!u.birthDate) return u.age ?? "";
+  const b = new Date(u.birthDate + "T00:00:00");
+  if (Number.isNaN(b.getTime())) return "";
+  const t = new Date();
+  let a = t.getFullYear() - b.getFullYear();
+  if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
+  return a;
+};
+const GL_MAX_ROWS = 300;
+const GL_HEAD = (first) =>
+  `<div class="gl-row gl-headrow" aria-hidden="true"><span>${first}</span><span>Time in</span><span>Time out</span><span>Stayed</span><span>Status</span></div>`;
+
+function renderGateTenant() {
+  if (!gl.uid) return;
+  const u = state.users.find((x) => x.id === gl.uid);
+  const name = u ? glName(u) : "Unknown tenant";
+  const mine = state.logs.filter((l) => l.userId === gl.uid).sort((a, b) => glSecs(b.timeIn) - glSecs(a.timeIn));
+  const inside = mine.length > 0 && !mine[0].timeOut;
+  const done = mine.filter((l) => tsDate(l.timeOut) && tsDate(l.timeIn));
+  const avg = done.length ? done.reduce((sum, l) => sum + (tsDate(l.timeOut) - tsDate(l.timeIn)), 0) / done.length : 0;
+  const lastOut = mine.filter((l) => l.timeOut).sort((a, b) => glSecs(b.timeOut) - glSecs(a.timeOut))[0];
+
+  $("#tmHead").innerHTML = `<span class="gl-avatar tm-avatar" aria-hidden="true">${esc(initials(name))}</span>
+    <div class="tm-id"><div class="tm-name">${esc(name)}</div>
+    <div class="gl-sub">Age ${esc(u ? ageOf(u) || "-" : "-")} &bull; ${esc(u?.mobile || "No contact number")}</div></div>
+    <span class="badge ${inside ? "available" : ""}">${inside ? "Inside now" : "Out"}</span>`;
+
+  const stats = [
+    ["Status", inside ? "Inside" : "Out"],
+    ["Total visits", mine.length],
+    ["Last time in", mine[0] ? glStamp(mine[0].timeIn) : "-"],
+    ["Last time out", lastOut ? glStamp(lastOut.timeOut) : "-"],
+    ["Average stay", done.length ? stayLabel(0, avg) : "-"],
+  ];
+  $("#tmStats").innerHTML = stats.map(([label, value]) => `<div class="tm-stat"><span>${label}</span><strong>${esc(value)}</strong></div>`).join("");
+
+  $("#tmList").innerHTML = mine.length
+    ? GL_HEAD("Date") +
+      mine.slice(0, GL_MAX_ROWS).map((l) => {
+        const tin = tsDate(l.timeIn);
+        const tout = tsDate(l.timeOut);
+        const out = !!l.timeOut;
+        const outText = !out ? "Still inside" : tin && tout && tin.toDateString() === tout.toDateString() ? glTime(l.timeOut) : `${glDay(l.timeOut)}, ${glTime(l.timeOut)}`;
+        return `<div class="gl-row">
+          <div class="gl-cell gl-date" data-label="Date">${esc(glDay(l.timeIn))}</div>
+          <div class="gl-cell" data-label="Time in">${esc(glTime(l.timeIn))}</div>
+          <div class="gl-cell" data-label="Time out">${esc(outText)}</div>
+          <div class="gl-cell" data-label="Stayed">${out && tin && tout ? stayLabel(tin, tout) : "-"}</div>
+          <span class="badge ${out ? "" : "available"}">${out ? "Out" : "Inside"}</span>
+        </div>`;
+      }).join("")
+    : emptyRow("No time in or out records for this tenant", "");
+}
+
+function openGateTenant(uid) {
+  gl.uid = uid;
+  $("#glMain").hidden = true;
+  $("#glDetail").hidden = false;
+  $("#pageTitle").textContent = "Time Monitoring";
+  renderGateTenant();
+  window.scrollTo({ top: 0 });
+}
+
+function closeGateTenant() {
+  resetGatePane();
+  $("#pageTitle").textContent = "Gate Logs";
+  renderGateLog();
+}
+
+function renderGateLog() {
+  renderGateTenant();
+  const people = new Map(state.users.map((u) => [u.id, u]));
+  const nameFor = (uid) => (people.has(uid) ? glName(people.get(uid)) : "Unknown tenant");
+  const logs = [...state.logs].sort((a, b) => glSecs(b.timeIn) - glSecs(a.timeIn));
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const isToday = (l) => {
+    const d = tsDate(l.timeIn);
+    return !!d && d >= midnight;
+  };
+  const inside = logs.filter((l) => !l.timeOut).length;
+  const today = logs.filter(isToday).length;
+
+  $("#glInside").textContent = `${inside} inside now`;
+  $("#glToday").textContent = `${today} timed in today`;
+  const badge = $("#countInside");
+  badge.textContent = inside;
+  badge.hidden = !inside;
+
+  const q = gl.q.trim().toLowerCase();
+  const rows = logs.filter((l) => {
+    if (gl.filter === "inside" && l.timeOut) return false;
+    if (gl.filter === "out" && !l.timeOut) return false;
+    if (gl.filter === "today" && !isToday(l)) return false;
+    return !q || nameFor(l.userId).toLowerCase().includes(q);
+  });
+
+  if (!rows.length) {
+    $("#glList").innerHTML = emptyRow(
+      logs.length ? "No matching records" : "No gate activity yet",
+      logs.length ? "" : "Time in and out records will show up here after tenants scan the gate QR."
+    );
+    return;
+  }
+
+  $("#glList").innerHTML =
+    GL_HEAD("Tenant") +
+    rows.slice(0, GL_MAX_ROWS).map((l) => {
+      const u = people.get(l.userId);
+      const name = nameFor(l.userId);
+      const out = !!l.timeOut;
+      const tin = tsDate(l.timeIn);
+      const tout = tsDate(l.timeOut);
+      const stay = out && tin && tout ? stayLabel(tin, tout) : "-";
+      return `<div class="gl-row" data-uid="${esc(l.userId)}" role="button" tabindex="0" title="Open time monitoring">
+        <div class="gl-who"><span class="gl-avatar" aria-hidden="true">${esc(initials(name))}</span>
+          <div class="gl-id"><div class="gl-name">${esc(name)}</div><div class="gl-sub">${esc(u?.mobile || "No contact number")}</div></div></div>
+        <div class="gl-cell" data-label="Time in">${esc(glStamp(l.timeIn))}</div>
+        <div class="gl-cell" data-label="Time out">${out ? esc(glStamp(l.timeOut)) : "Still inside"}</div>
+        <div class="gl-cell" data-label="Stayed">${stay}</div>
+        <span class="badge ${out ? "" : "available"}">${out ? "Out" : "Inside"}</span>
+      </div>`;
+    }).join("");
+}
+
+$("#glFilter").addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip");
+  if (!chip) return;
+  gl.filter = chip.dataset.filter;
+  $$(".chip", $("#glFilter")).forEach((c) => c.classList.toggle("active", c === chip));
+  renderGateLog();
+});
+$("#glSearch").addEventListener("input", (e) => {
+  gl.q = e.target.value;
+  renderGateLog();
+});
+$("#glList").addEventListener("click", (e) => {
+  const row = e.target.closest("[data-uid]");
+  if (row) openGateTenant(row.dataset.uid);
+});
+$("#glList").addEventListener("keydown", (e) => {
+  const row = e.target.closest("[data-uid]");
+  if (row && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    openGateTenant(row.dataset.uid);
+  }
+});
+$("#glBack").addEventListener("click", closeGateTenant);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && gl.uid && !$$(".modal:not([hidden])").length) closeGateTenant();
+});
+
 const actions = {
   "set-status": (b) => setStatus(b.dataset.id, b.dataset.status),
   "occ-inc": (b) => changeOccupants(b.dataset.id, 1),
@@ -1000,7 +1185,8 @@ function startApp(user) {
     queueTriage();
     renderRepairs();
   });
-  listen("users", "users", () => { renderUserSelect(); renderTenantModal(); });
+  listen("users", "users", () => { renderUserSelect(); renderTenantModal(); renderGateLog(); });
+  listen("timelogs", "logs", renderGateLog);
   listen("bills", "bills", renderBills);
   listen("payments", "payments", renderPayments);
 }
