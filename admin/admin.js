@@ -1,7 +1,7 @@
 import { auth, db } from "../firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  collection, doc, getDoc, addDoc, updateDoc, deleteDoc,
+  collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { triageRepair, draftBillMessage, draftAnnouncement, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
@@ -209,7 +209,7 @@ function showGate({ title, text, login = true, signOutBtn = false }) {
 }
 const hideGate = () => { $("#gate").hidden = true; };
 
-const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [], logs: [], proofs: [], announcements: [] };
+const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [], logs: [], proofs: [], announcements: [], settings: [], readings: [] };
 let floorFilter = "all";
 let adminEmail = "";
 let started = false;
@@ -306,6 +306,7 @@ function roomCard(r) {
         <li>${ICON.floor}${esc(floorName(r.floor))}</li>
         <li>${isDouble ? ICON.deck : ICON.bed}${esc(bedText)}</li>
         <li>${ICON.people}Capacity: ${cap} ${cap === 1 ? "person" : "persons"}</li>
+        <li>${ICON.card}${Number(r.rent) > 0 ? `Rent: ${peso(r.rent)}/month` : "Rent: not set"}</li>
       </ul>
       ${tenantLine}
       ${reservedNote}
@@ -546,12 +547,15 @@ roomForm.addEventListener("submit", async (e) => {
   if (bedType === "double" && !(deckCount >= 1 && deckCount <= MAX_DECKS))
     return showErr(`Number of double decks must be between 1 and ${MAX_DECKS}.`);
 
+  const rent = Math.round(Number($("#roomRent").value) * 100) / 100;
+  if (!(rent > 0)) return showErr("Enter the monthly rent for this room.");
+
   const capacity = bedType === "double" ? deckCount * 2 : 1;
   const btn = $("#roomSubmit");
   btn.disabled = true;
   try {
     await addDoc(collection(db, "rooms"), {
-      name, floor, bedType, deckCount, capacity,
+      name, floor, bedType, deckCount, capacity, rent,
       occupants: 0, status: "available", statusLabel: "Available",
       reservedFor: null, reservedUserId: null,
       createdAt: serverTimestamp(),
@@ -1322,6 +1326,283 @@ $("#annForm").addEventListener("submit", async (e) => {
   });
 });
 
+const round2 = (n) => Math.round(n * 100) / 100;
+const localMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const monthLabel = (m) => {
+  const [y, mo] = String(m).split("-").map(Number);
+  return y && mo ? new Date(y, mo - 1, 1).toLocaleDateString("en-PH", { month: "long", year: "numeric" }) : String(m);
+};
+const split = (amount, n) => {
+  const cents = Math.round(amount * 100);
+  const base = Math.floor(cents / n);
+  const extra = cents - base * n;
+  return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
+};
+const readNum = (id) => {
+  const raw = $(`#${id}`).value;
+  if (raw === "") return NaN;
+  const v = Number(raw);
+  return Number.isFinite(v) && v >= 0 ? v : NaN;
+};
+const ratesOf = () => {
+  const s = state.settings.find((x) => x.id === "rates") || {};
+  return { electric: Number(s.electricityRate) || 0, water: Number(s.waterRate) || 0 };
+};
+const roomsSorted = () =>
+  [...state.rooms].sort((a, b) => (a.floor - b.floor) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+const billableTenants = (room) => tenantsOf(room).filter((t) => t.uid);
+const lastReading = (roomId) =>
+  state.readings
+    .filter((r) => r.roomId === roomId)
+    .sort((a, b) => String(b.month).localeCompare(String(a.month)) || toMs(b.createdAt) - toMs(a.createdAt))[0];
+
+const BILL_LABELS = { rent: "Rent", water: "Water", electricity: "Electricity", other: "Other charges" };
+function standardMessage(first, items, total, dueText) {
+  const bullets = Object.entries(items)
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => `* ${BILL_LABELS[k]}: ${peso(v)}`);
+  return [
+    `Hi ${first || "there"},`, "", "Your new bill is ready.", "", ...bullets, "",
+    `Total: ${peso(total)}`, `Due date: ${dueText}`, "", "Please pay by the due date. Thank you!",
+  ].join("\n");
+}
+
+function renderRates() {
+  const { electric, water } = ratesOf();
+  const e = $("#rateElectric");
+  const w = $("#rateWater");
+  if (document.activeElement !== e) e.value = electric || "";
+  if (document.activeElement !== w) w.value = water || "";
+  renderCalc();
+}
+
+function renderRents() {
+  $("#rentCount").textContent = state.rooms.length;
+  const active = document.activeElement;
+  if (active && active.tagName === "INPUT" && $("#rentList").contains(active)) return;
+  const list = roomsSorted();
+  $("#rentList").innerHTML = list.length
+    ? list.map((r) => {
+        const n = tenantsOf(r).length;
+        return `<div class="rent-row">
+          <div class="rent-name"><strong>${esc(r.name)}</strong><span>${esc(floorName(r.floor))} · ${n} tenant${n === 1 ? "" : "s"}</span></div>
+          <input type="number" min="0" step="0.01" placeholder="0.00" value="${Number(r.rent) > 0 ? Number(r.rent) : ""}" data-rent-input="${esc(r.id)}" aria-label="Monthly rent for ${esc(r.name)}" />
+          <button class="btn btn-ghost btn-sm" type="button" data-action="save-rent" data-id="${esc(r.id)}">Save</button>
+        </div>`;
+      }).join("")
+    : emptyRow("No rooms yet", "Add a room first, then set its rent here.", ICON.room);
+}
+
+async function saveRent(id) {
+  const r = state.rooms.find((x) => x.id === id);
+  const input = $(`[data-rent-input="${CSS.escape(id)}"]`);
+  if (!r || !input) return;
+  const v = Number(input.value);
+  if (input.value === "" || !Number.isFinite(v) || v < 0) return toast("Enter a valid rent amount.", "error");
+  await updateDoc(doc(db, "rooms", id), { rent: round2(v), updatedAt: serverTimestamp() });
+  toast(`${r.name} rent saved: ${peso(v)}.`, "success");
+}
+
+$("#rateForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const el = Number($("#rateElectric").value);
+  const wa = Number($("#rateWater").value);
+  if (!(el > 0) || !(wa > 0)) return toast("Enter both rates (greater than 0).", "error");
+  await run($("#rateSubmit"), async () => {
+    await setDoc(doc(db, "settings", "rates"), {
+      electricityRate: round2(el), waterRate: round2(wa), updatedAt: serverTimestamp(), updatedBy: adminEmail,
+    });
+    toast("Rates saved.", "success");
+  });
+});
+
+function renderReadingRooms() {
+  const sel = $("#mrRoom");
+  const prev = sel.value;
+  const list = roomsSorted();
+  sel.innerHTML =
+    `<option value="">${list.length ? "Select a room…" : "No rooms yet"}</option>` +
+    list.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+  if (prev && list.some((r) => r.id === prev)) sel.value = prev;
+}
+
+function calcReading() {
+  const room = state.rooms.find((r) => r.id === $("#mrRoom").value);
+  const { electric, water } = ratesOf();
+  const ep = readNum("mrElecPrev"), ec = readNum("mrElecCurr"), wp = readNum("mrWaterPrev"), wc = readNum("mrWaterCurr");
+  const ready = [ep, ec, wp, wc].every(Number.isFinite);
+  const eu = ready ? round2(ec - ep) : 0;
+  const wu = ready ? round2(wc - wp) : 0;
+  const rent = Number(room?.rent) || 0;
+  const eCost = round2(Math.max(0, eu) * electric);
+  const wCost = round2(Math.max(0, wu) * water);
+  const total = round2(rent + eCost + wCost);
+  const tenants = room ? billableTenants(room) : [];
+  let problem = "";
+  if (!room) problem = "Choose a room.";
+  else if (!(rent > 0)) problem = `Set the rent for ${room.name} in Room rent first.`;
+  else if (!(electric > 0 && water > 0)) problem = "Save the electricity and water rates first.";
+  else if (!ready) problem = "Enter all four meter readings.";
+  else if (eu < 0 || wu < 0) problem = "A current reading can't be lower than the previous one.";
+  else if (!tenants.length) problem = `${room.name} has no tenants to bill.`;
+  return { room, ep, ec, wp, wc, eu, wu, rent, eCost, wCost, total, tenants, electric, water, problem };
+}
+
+function sharesOf(c) {
+  const n = c.tenants.length;
+  if (!n) return [];
+  const r = split(c.rent, n), w = split(c.wCost, n), e = split(c.eCost, n);
+  return c.tenants.map((tenant, i) => ({ tenant, rent: r[i], water: w[i], electricity: e[i], total: round2(r[i] + w[i] + e[i]) }));
+}
+
+function renderCalc() {
+  const c = calcReading();
+  const box = $("#mrCalc");
+  if (!c.room) {
+    box.innerHTML = `<span class="calc-note">The bill will be worked out here.</span>`;
+    return;
+  }
+  const line = (label, value) => `<div class="calc-line"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+  const shares = sharesOf(c);
+  box.innerHTML =
+    line(`Electricity · ${c.eu} kWh × ${peso(c.electric)}`, peso(c.eCost)) +
+    line(`Water · ${c.wu} m³ × ${peso(c.water)}`, peso(c.wCost)) +
+    line("Rent (fixed)", peso(c.rent)) +
+    `<div class="calc-line calc-total"><span>Room total</span><strong>${esc(peso(c.total))}</strong></div>` +
+    (shares.length
+      ? `<span class="calc-note">Split equally among ${shares.length} tenant${shares.length === 1 ? "" : "s"}: ${esc(shares.map((s) => `${s.tenant.name} ${peso(s.total)}`).join(", "))}</span>`
+      : "") +
+    (c.problem ? `<span class="calc-note">${esc(c.problem)}</span>` : "");
+}
+
+function fillPrevious() {
+  const room = state.rooms.find((r) => r.id === $("#mrRoom").value);
+  const last = room ? lastReading(room.id) : null;
+  $("#mrElecPrev").value = last ? last.electricCurr : "";
+  $("#mrWaterPrev").value = last ? last.waterCurr : "";
+  $("#mrElecCurr").value = "";
+  $("#mrWaterCurr").value = "";
+  $("#mrHint").textContent = !room
+    ? "Choose a room to begin."
+    : last
+      ? `Previous readings come from ${monthLabel(last.month)}. You can still edit them.`
+      : "No earlier reading for this room. Type the meter's starting numbers in the previous boxes.";
+  renderCalc();
+}
+
+$("#mrRoom").addEventListener("change", fillPrevious);
+["mrElecPrev", "mrElecCurr", "mrWaterPrev", "mrWaterCurr"].forEach((id) => $(`#${id}`).addEventListener("input", renderCalc));
+
+$("#readingForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("#mrError");
+  const showErr = (m) => { err.textContent = m; err.hidden = false; };
+  err.hidden = true;
+
+  const c = calcReading();
+  const month = $("#mrMonth").value;
+  const due = $("#mrDue").value;
+  if (c.problem) return showErr(c.problem);
+  if (!month) return showErr("Choose the month of this reading.");
+  if (!due) return showErr("Choose a due date.");
+  if (state.readings.some((r) => r.roomId === c.room.id && r.month === month))
+    return showErr(`${c.room.name} already has bills for ${monthLabel(month)}.`);
+
+  const count = c.tenants.length;
+  const ok = await confirmDialog({
+    title: `Create bills for ${c.room.name}?`,
+    text: `${count} tenant${count === 1 ? "" : "s"} will each be billed and notified. Room total: ${peso(c.total)} for ${monthLabel(month)}.`,
+    okLabel: "Create bills",
+  });
+  if (!ok) return;
+
+  await run($("#mrSubmit"), async () => {
+    const shares = sharesOf(c);
+    const useAi = $("#mrAi").checked;
+    const lang = $("#mrLang").value;
+    const dueText = fmtDay(due);
+    const note = `${monthLabel(month)}: electricity ${c.eu} kWh, water ${c.wu} m³`;
+    let aiFailed = false;
+    const batch = writeBatch(db);
+    const readingRef = doc(collection(db, "meterReadings"));
+    const billIds = [];
+
+    for (const s of shares) {
+      const person = state.users.find((u) => (u.uid || u.id) === s.tenant.uid);
+      const rawName = String(s.tenant.name || (person ? displayName(person) : ""));
+      const first = rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0];
+      const items = { rent: s.rent, water: s.water, electricity: s.electricity, other: 0 };
+      let message = standardMessage(first, items, s.total, dueText);
+      if (useAi && !aiFailed) {
+        try {
+          message = await draftBillMessage({ firstName: first, roomName: c.room.name, items, total: s.total, dueDate: dueText, note: "", language: lang });
+        } catch (error) {
+          aiFailed = true;
+          console.error(error);
+          toast(`${explainAiError(error)} Standard messages were used instead.`, "error");
+        }
+      }
+      const billRef = doc(collection(db, "bills"));
+      billIds.push(billRef.id);
+      batch.set(billRef, {
+        userId: s.tenant.uid,
+        userName: s.tenant.name,
+        userEmail: person?.email || "",
+        roomName: c.room.name,
+        rent: s.rent, water: s.water, electricity: s.electricity, other: 0, total: s.total,
+        dueDate: due,
+        note,
+        message,
+        status: "unpaid",
+        month,
+        readingId: readingRef.id,
+        createdAt: serverTimestamp(),
+        sentBy: adminEmail,
+      });
+      queueNotification(batch, s.tenant.uid, "New bill", message, "bill", { billId: billRef.id });
+    }
+
+    batch.set(readingRef, {
+      roomId: c.room.id, roomName: c.room.name, month,
+      electricPrev: c.ep, electricCurr: c.ec, electricUsed: c.eu, electricRate: c.electric, electricCost: c.eCost,
+      waterPrev: c.wp, waterCurr: c.wc, waterUsed: c.wu, waterRate: c.water, waterCost: c.wCost,
+      rent: c.rent, total: c.total, dueDate: due,
+      tenants: c.tenants.map((t) => ({ uid: t.uid, name: t.name })),
+      billIds,
+      createdAt: serverTimestamp(), createdBy: adminEmail,
+    });
+    await batch.commit();
+    toast(`Bills sent to ${count} tenant${count === 1 ? "" : "s"} in ${c.room.name}.`, "success");
+    $("#readingForm").reset();
+    $("#mrMonth").value = localMonth();
+    renderReadingRooms();
+    fillPrevious();
+  });
+});
+
+function renderReadings() {
+  const list = [...state.readings].sort(
+    (a, b) => String(b.month).localeCompare(String(a.month)) || toMs(b.createdAt) - toMs(a.createdAt)
+  );
+  $("#readingCount").textContent = list.length;
+  $("#readingList").innerHTML = list.length
+    ? `<div class="table-wrap"><table>
+         <thead><tr><th>Month</th><th>Room</th><th>Electricity</th><th>Water</th><th>Rent</th><th>Total</th></tr></thead>
+         <tbody>${list.map((r) => `<tr>
+           <td class="strong">${esc(monthLabel(r.month))}</td>
+           <td>${esc(r.roomName || "—")}</td>
+           <td>${esc(r.electricUsed)} kWh · ${esc(peso(r.electricCost))}</td>
+           <td>${esc(r.waterUsed)} m³ · ${esc(peso(r.waterCost))}</td>
+           <td>${esc(peso(r.rent))}</td>
+           <td class="amount">${esc(peso(r.total))}</td>
+         </tr>`).join("")}</tbody>
+       </table></div>`
+    : emptyRow("No readings yet", "Readings you enter will be saved here.", ICON.card);
+}
+
 const actions = {
   "set-status": (b) => setStatus(b.dataset.id, b.dataset.status),
   "occ-inc": (b) => changeOccupants(b.dataset.id, 1),
@@ -1336,6 +1617,7 @@ const actions = {
   "approve-proof": (b) => decideProof(b.dataset.id, "approved"),
   "reject-proof": (b) => decideProof(b.dataset.id, "rejected"),
   "view-proof": (b) => viewProof(b.dataset.id),
+  "save-rent": (b) => saveRent(b.dataset.id),
 };
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
@@ -1351,8 +1633,11 @@ function startApp(user) {
 
   renderRooms(); renderStats(); renderReservations(); renderRepairs();
   renderUserSelect(); renderBills(); renderPayments(); renderProofs(); renderAnnouncements(); updateTotal();
+  renderRates(); renderRents(); renderReadingRooms(); renderReadings();
+  $("#mrMonth").value = localMonth();
+  fillPrevious();
 
-  listen("rooms", "rooms", () => { renderRooms(); renderStats(); renderReservations(); renderTenantModal(); });
+  listen("rooms", "rooms", () => { renderRooms(); renderStats(); renderReservations(); renderTenantModal(); renderRents(); renderReadingRooms(); renderCalc(); });
   listen("reservations", "reservations", renderReservations);
   listen("repairRequests", "repairs", () => {
     queueTriage();
@@ -1364,6 +1649,8 @@ function startApp(user) {
   listen("payments", "payments", renderPayments);
   listen("paymentProofs", "proofs", renderProofs);
   listen("announcements", "announcements", renderAnnouncements);
+  listen("settings", "settings", renderRates);
+  listen("meterReadings", "readings", renderReadings);
 }
 
 onAuthStateChanged(auth, async (user) => {

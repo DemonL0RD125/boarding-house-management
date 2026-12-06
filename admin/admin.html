@@ -91,6 +91,11 @@
           <span class="nav-text">User Bills</span>
         </button>
 
+        <button class="nav-btn" data-target="meter-readings" type="button">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><path d="M12 18h.01"/></svg></span>
+          <span class="nav-text">Meter Readings</span>
+        </button>
+
         <button class="nav-btn" data-target="payment-history" type="button">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -324,6 +329,110 @@
           </div>
         </section>
 
+        <section class="view" id="meter-readings">
+          <div class="view-head">
+            <h2>Meter Readings</h2>
+            <p>Enter each room's electricity and water readings. The bills for the tenants in that room are worked out and sent for you.</p>
+          </div>
+
+          <div class="bill-layout">
+            <div>
+              <form class="panel form-panel" id="rateForm" novalidate>
+                <div class="panel-head"><h3>Rates</h3></div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="rateElectric">Electricity (₱ per kWh)</label>
+                    <input id="rateElectric" type="number" min="0" step="0.01" placeholder="0.00" />
+                  </div>
+                  <div class="field">
+                    <label for="rateWater">Water (₱ per m³)</label>
+                    <input id="rateWater" type="number" min="0" step="0.01" placeholder="0.00" />
+                  </div>
+                </div>
+                <button class="btn btn-primary btn-block" type="submit" id="rateSubmit">Save rates</button>
+              </form>
+
+              <div class="panel">
+                <div class="panel-head">
+                  <h3>Room rent</h3>
+                  <span class="pill" id="rentCount">0</span>
+                </div>
+                <div class="rent-list" id="rentList"></div>
+              </div>
+            </div>
+
+            <form class="panel form-panel" id="readingForm" novalidate>
+              <div class="panel-head"><h3>New reading</h3></div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="mrRoom">Room</label>
+                  <select id="mrRoom"></select>
+                </div>
+                <div class="field">
+                  <label for="mrMonth">Month</label>
+                  <input id="mrMonth" type="month" />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="mrElecPrev">Electricity previous (kWh)</label>
+                  <input id="mrElecPrev" type="number" min="0" step="0.01" />
+                </div>
+                <div class="field">
+                  <label for="mrElecCurr">Electricity current (kWh)</label>
+                  <input id="mrElecCurr" type="number" min="0" step="0.01" />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="mrWaterPrev">Water previous (m³)</label>
+                  <input id="mrWaterPrev" type="number" min="0" step="0.01" />
+                </div>
+                <div class="field">
+                  <label for="mrWaterCurr">Water current (m³)</label>
+                  <input id="mrWaterCurr" type="number" min="0" step="0.01" />
+                </div>
+              </div>
+
+              <p class="capacity-hint" id="mrHint">Choose a room to begin.</p>
+
+              <div class="field">
+                <label for="mrDue">Due date</label>
+                <input id="mrDue" type="date" />
+              </div>
+
+              <div class="field">
+                <div class="label-row">
+                  <label class="check"><input type="checkbox" id="mrAi" /> Write each message with AI</label>
+                  <div class="ai-tools">
+                    <select id="mrLang" aria-label="Message language">
+                      <option value="English">English</option>
+                      <option value="Tagalog">Tagalog</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="calc-box" id="mrCalc"></div>
+
+              <p class="form-error" id="mrError" hidden></p>
+
+              <button class="btn btn-primary btn-block" type="submit" id="mrSubmit">Create bills &amp; notify tenants</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Reading History</h3>
+              <span class="pill" id="readingCount">0</span>
+            </div>
+            <div id="readingList"></div>
+          </div>
+        </section>
+
         <section class="view" id="payment-history">
           <div class="view-head">
             <h2>Payment History</h2>
@@ -530,6 +639,11 @@
           <input id="deckCount" type="number" min="1" max="10" value="1" />
           <button type="button" data-step="1" aria-label="More">+</button>
         </div>
+      </div>
+
+      <div class="field">
+        <label for="roomRent">Monthly rent (₱)</label>
+        <input id="roomRent" type="number" min="0" step="0.01" placeholder="e.g. 1500" />
       </div>
 
       <p class="capacity-hint" id="capacityHint">Capacity: 1 person</p>
