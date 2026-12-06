@@ -6,6 +6,183 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { triageRepair, draftBillMessage, draftAnnouncement, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
 
+const DP_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DP_DOW = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const DP_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const DP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>';
+
+const dpNative = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+const dpPad = (n) => String(n).padStart(2, "0");
+const dpIso = (y, m, d) => `${y}-${dpPad(m + 1)}-${dpPad(d)}`;
+const dpLabel = (v) => {
+  if (!DP_ISO.test(v)) return "";
+  const [y, m, d] = v.split("-").map(Number);
+  return `${DP_MONTHS[m - 1]} ${d}, ${y}`;
+};
+
+let dpCurrent = null;
+
+function createDatePicker(input, { placeholder = "Select a date" } = {}) {
+  if (!input || input.dataset.dp) return;
+  input.dataset.dp = "1";
+
+  const read = () => dpNative.get.call(input);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "date-btn";
+  btn.id = `${input.id || "date"}Btn`;
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.setAttribute("aria-expanded", "false");
+  btn.innerHTML = `<span class="dp-text"></span>${DP_ICON}`;
+  const text = btn.querySelector(".dp-text");
+
+  const wrap = document.createElement("div");
+  wrap.className = "dp";
+  wrap.append(btn);
+
+  const pop = document.createElement("div");
+  pop.className = "calendar";
+  pop.hidden = true;
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", "Choose a date");
+  document.body.append(pop);
+
+  const sync = () => {
+    const t = dpLabel(read());
+    text.textContent = t || placeholder;
+    btn.classList.toggle("filled", !!t);
+  };
+
+  Object.defineProperty(input, "value", {
+    configurable: true,
+    get() { return dpNative.get.call(this); },
+    set(v) { dpNative.set.call(this, v); sync(); },
+  });
+
+  input.type = "hidden";
+  input.after(wrap);
+  document.querySelector(`label[for="${input.id}"]`)?.setAttribute("for", btn.id);
+  input.form?.addEventListener("reset", () => {
+    dpNative.set.call(input, "");
+    sync();
+  });
+  sync();
+
+  let view = { y: 0, m: 0 };
+
+  const place = () => {
+    const r = btn.getBoundingClientRect();
+    const h = pop.offsetHeight || 340;
+    const spaceBelow = window.innerHeight - r.bottom;
+    const top = spaceBelow >= h + 12 || r.top < h + 12 ? r.bottom + 6 : r.top - h - 6;
+    pop.style.top = `${Math.max(8, top)}px`;
+    pop.style.left = `${Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - pop.offsetWidth - 8))}px`;
+  };
+
+  const render = () => {
+    const now = new Date();
+    const todayIso = dpIso(now.getFullYear(), now.getMonth(), now.getDate());
+    const value = read();
+    const { y, m } = view;
+    const first = new Date(y, m, 1).getDay();
+    const days = new Date(y, m + 1, 0).getDate();
+    const from = Math.min(now.getFullYear() - 1, y);
+    const to = Math.max(now.getFullYear() + 5, y);
+    const years = [];
+    for (let i = from; i <= to; i++) years.push(i);
+
+    let cells = DP_DOW.map((d) => `<span class="cal-dow">${d}</span>`).join("") + "<span></span>".repeat(first);
+    for (let d = 1; d <= days; d++) {
+      const v = dpIso(y, m, d);
+      cells += `<button class="cal-day${v === value ? " sel" : ""}${v === todayIso ? " today" : ""}" data-day="${d}" type="button">${d}</button>`;
+    }
+
+    pop.innerHTML = `<div class="cal-head">
+      <button class="cal-nav" data-nav="-1" type="button" aria-label="Previous month">&lsaquo;</button>
+      <select class="cal-month" aria-label="Month">${DP_MONTHS.map((n, i) => `<option value="${i}"${i === m ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <select class="cal-year" aria-label="Year">${years.map((n) => `<option${n === y ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <button class="cal-nav" data-nav="1" type="button" aria-label="Next month">&rsaquo;</button>
+    </div>
+    <div class="cal-grid">${cells}</div>
+    <div class="cal-foot"><button class="cal-link" type="button" data-today>Today</button><button class="cal-link" type="button" data-clear>Clear</button></div>`;
+  };
+
+  const api = {
+    close() {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      if (dpCurrent === api) dpCurrent = null;
+    },
+  };
+
+  const open = () => {
+    if (dpCurrent && dpCurrent !== api) dpCurrent.close();
+    const v = read();
+    const now = new Date();
+    if (DP_ISO.test(v)) {
+      const [y, m] = v.split("-").map(Number);
+      view = { y, m: m - 1 };
+    } else {
+      view = { y: now.getFullYear(), m: now.getMonth() };
+    }
+    render();
+    pop.hidden = false;
+    place();
+    btn.setAttribute("aria-expanded", "true");
+    dpCurrent = api;
+  };
+
+  const commit = (value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    api.close();
+    btn.focus();
+  };
+
+  btn.addEventListener("click", () => (pop.hidden ? open() : api.close()));
+
+  pop.addEventListener("click", (e) => {
+    const nav = e.target.closest("[data-nav]");
+    const day = e.target.closest("[data-day]");
+    if (nav) {
+      view.m += Number(nav.dataset.nav);
+      if (view.m < 0) { view.m = 11; view.y--; }
+      if (view.m > 11) { view.m = 0; view.y++; }
+      render();
+      place();
+    } else if (day) {
+      commit(dpIso(view.y, view.m, Number(day.dataset.day)));
+    } else if (e.target.closest("[data-today]")) {
+      const now = new Date();
+      commit(dpIso(now.getFullYear(), now.getMonth(), now.getDate()));
+    } else if (e.target.closest("[data-clear]")) {
+      commit("");
+    }
+  });
+
+  pop.addEventListener("change", (e) => {
+    if (e.target.classList.contains("cal-month")) view.m = Number(e.target.value);
+    if (e.target.classList.contains("cal-year")) view.y = Number(e.target.value);
+    render();
+    place();
+  });
+
+  document.addEventListener("click", (e) => {
+    const path = e.composedPath();
+    if (!pop.hidden && !path.includes(pop) && !path.includes(btn)) api.close();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.hidden) {
+      api.close();
+      btn.focus();
+    }
+  });
+  window.addEventListener("resize", () => !pop.hidden && place());
+  window.addEventListener("scroll", () => !pop.hidden && place(), true);
+}
+
 const LOGIN_PAGE = "login.html";
 const MAX_FLOOR = 2;
 const MAX_DECKS = 10;
@@ -209,7 +386,7 @@ function showGate({ title, text, login = true, signOutBtn = false }) {
 }
 const hideGate = () => { $("#gate").hidden = true; };
 
-const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [], logs: [], proofs: [], announcements: [], settings: [], readings: [] };
+const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], logs: [], proofs: [], announcements: [], templates: [] };
 let floorFilter = "all";
 let adminEmail = "";
 let started = false;
@@ -697,18 +874,11 @@ function renderRepairs() {
   const pending = state.repairs
     .filter(isPending)
     .sort((a, b) => rank(a) - rank(b) || toMs(a.createdAt) - toMs(b.createdAt));
-  const handled = state.repairs
-    .filter((r) => !isPending(r))
-    .sort((a, b) => toMs(b.handledAt || b.createdAt) - toMs(a.handledAt || a.createdAt));
 
   $("#repairCount").textContent = pending.length;
-  $("#historyCount").textContent = handled.length;
   $("#repairList").innerHTML = pending.length
     ? pending.map((r) => repairItem(r, false)).join("")
     : emptyRow("No pending requests", "New repair requests from tenants will appear here.", ICON.inbox);
-  $("#historyList").innerHTML = handled.length
-    ? handled.map((r) => repairItem(r, true)).join("")
-    : emptyRow("No history yet", "Requests you confirm or reject will be saved here.");
   updateBadges();
 }
 
@@ -789,6 +959,8 @@ function updateBadges() {
   setCount("#countRepairs", state.repairs.filter(isPending).length);
 }
 
+const ALL = "__all__";
+
 function renderUserSelect() {
   const sel = $("#billUser");
   const prev = sel.value;
@@ -797,6 +969,7 @@ function renderUserSelect() {
     .sort((a, b) => String(displayName(a)).localeCompare(String(displayName(b))));
   sel.innerHTML =
     `<option value="">${tenants.length ? "Select a tenant…" : "No tenants found"}</option>` +
+    (tenants.length ? `<option value="${ALL}">Apply to all</option>` : "") +
     tenants
       .map((u) => {
         const name = displayName(u);
@@ -807,6 +980,9 @@ function renderUserSelect() {
   if (prev) sel.value = prev;
 }
 
+createDatePicker($("#billDue"));
+createDatePicker($("#annDate"));
+
 const amt = (id) => {
   const v = parseFloat($(`#${id}`).value);
   return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
@@ -815,8 +991,140 @@ const billTotal = () => amt("billRent") + amt("billWater") + amt("billElectric")
 function updateTotal() { $("#billTotal").textContent = peso(billTotal()); }
 ["billRent", "billWater", "billElectric", "billOther"].forEach((id) => $(`#${id}`).addEventListener("input", updateTotal));
 
+const tplFor = (uid) => state.templates.find((t) => t.id === uid || t.userId === uid);
+const tplMonth = (m) => {
+  const [y, mo] = String(m).split("-").map(Number);
+  return y && mo ? new Date(y, mo - 1, 1).toLocaleDateString("en-PH", { month: "long", year: "numeric" }) : "";
+};
+const setAmt = (id, v) => { $(`#${id}`).value = Number(v) > 0 ? Number(v) : ""; };
+let hintFor = "";
+
+const BILL_LABELS = { rent: "Rent", water: "Water", electricity: "Electricity", other: "Other charges" };
+function allMessage(first, items, total, dueText) {
+  const bullets = Object.entries(items)
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => `* ${BILL_LABELS[k]}: ${peso(v)}`);
+  return [
+    `Hi ${first || "there"},`, "", "Your new bill is ready.", "", ...bullets, "",
+    `Total: ${peso(total)}`, `Due date: ${dueText}`, "", "Please pay by the due date. Thank you!",
+  ].join("\n");
+}
+
+const readyTemplates = () => state.templates.filter((t) => t.userId && !t.sent && Number(t.total) > 0);
+
+function setAllMode(on) {
+  [$("#billRoom"), $("#billNote"), $("#billMessage")].forEach((el) => { el.closest(".field").hidden = on; });
+  [$("#billRent"), $("#billElectric")].forEach((el) => { el.closest(".field-row").hidden = on; });
+  $("#billAllList").hidden = !on;
+  $("#billSubmitText").textContent = on ? "Send to all" : "Send Bill & Notify";
+  if (!on) updateTotal();
+}
+
+function renderAllSummary() {
+  const hint = $("#billHint");
+  const list = readyTemplates().sort(
+    (a, b) => String(a.roomName).localeCompare(String(b.roomName), undefined, { numeric: true }) || String(a.userName).localeCompare(String(b.userName))
+  );
+  const sum = list.reduce((n, t) => n + (Number(t.total) || 0), 0);
+  $("#billTotal").textContent = peso(sum);
+  $("#billSubmitText").textContent = list.length ? `Send to all (${list.length})` : "Send to all";
+  $("#billAllList").innerHTML = list.length
+    ? list.map((t) => `<div class="all-row"><span>${esc(t.userName || "Tenant")}<small>${esc(t.roomName || "No room")}</small></span><strong>${esc(peso(t.total))}</strong></div>`).join("")
+    : "";
+  $("#billAllList").hidden = !list.length;
+  hint.textContent = list.length
+    ? `${list.length} saved bill${list.length === 1 ? "" : "s"} ready. Each tenant gets their own amounts from Settings. Pick a due date below to replace the saved one.`
+    : "Nothing is ready to send. Save the tenants' bills in Settings first.";
+  hint.hidden = false;
+}
+
+async function sendToAll() {
+  const list = readyTemplates();
+  if (!list.length) return toast("Nothing is ready to send. Save the tenants' bills in Settings first.", "error");
+  const formDue = $("#billDue").value;
+  if (list.some((t) => !(formDue || t.dueDate))) return toast("Choose a due date first. Some saved bills have none.", "error");
+  const sum = list.reduce((n, t) => n + (Number(t.total) || 0), 0);
+  const ok = await confirmDialog({
+    title: `Send ${list.length} bill${list.length === 1 ? "" : "s"} to all?`,
+    text: `Each tenant gets their own bill and a notification. Combined total: ${peso(sum)}.`,
+    okLabel: "Send to all",
+  });
+  if (!ok) return;
+  await run($("#billSubmit"), async () => {
+    const CHUNK = 100;
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      for (const t of list.slice(i, i + CHUNK)) {
+        const person = state.users.find((u) => (u.uid || u.id) === t.userId);
+        const due = formDue || t.dueDate;
+        const total = Math.round((Number(t.total) || 0) * 100) / 100;
+        const items = { rent: Number(t.rent) || 0, water: Number(t.water) || 0, electricity: Number(t.electricity) || 0, other: Number(t.other) || 0 };
+        const rawName = String(t.userName || (person ? displayName(person) : ""));
+        const first = rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0];
+        const message = allMessage(first, items, total, fmtDay(due));
+        const billRef = doc(collection(db, "bills"));
+        batch.set(billRef, {
+          userId: t.userId,
+          userName: rawName,
+          userEmail: person?.email || "",
+          roomName: t.roomName || "",
+          ...items, total,
+          dueDate: due,
+          note: t.note || "",
+          message,
+          status: "unpaid",
+          createdAt: serverTimestamp(),
+          sentBy: adminEmail,
+        });
+        queueNotification(batch, t.userId, "New bill", message, "bill", { billId: billRef.id });
+        batch.update(doc(db, "billTemplates", t.id), { sent: true, sentAt: serverTimestamp(), sentBillId: billRef.id });
+      }
+      await batch.commit();
+    }
+    toast(`Sent ${list.length} bill${list.length === 1 ? "" : "s"}.`, "success");
+    $("#billUser").value = "";
+    $("#billDue").value = "";
+    hintFor = "";
+    autofillBill();
+  });
+}
+
+function autofillBill() {
+  const hint = $("#billHint");
+  const uid = $("#billUser").value;
+  setAllMode(uid === ALL);
+  if (uid === ALL) { renderAllSummary(); return; }
+  if (!uid) { hint.hidden = true; hintFor = ""; return; }
+  const t = tplFor(uid);
+  if (!t) {
+    hint.textContent = "No saved bill for this tenant yet. Set it up in Settings, or type the amounts below.";
+    hint.hidden = false;
+    hintFor = "";
+    return;
+  }
+  const key = `${uid}|${t.month}|${t.total}|${t.sent}`;
+  if (key === hintFor) return;
+  hintFor = key;
+  $("#billRoom").value = t.roomName || "";
+  setAmt("billRent", t.rent);
+  setAmt("billWater", t.water);
+  setAmt("billElectric", t.electricity);
+  setAmt("billOther", t.other);
+  $("#billDue").value = t.dueDate || "";
+  $("#billNote").value = t.note || "";
+  $("#billMessage").value = "";
+  updateTotal();
+  const label = tplMonth(t.month);
+  hint.textContent = t.sent
+    ? `Filled in from Settings${label ? ` (${label})` : ""}. This one was already sent.`
+    : `Filled in from Settings${label ? ` (${label})` : ""}. Review it and send.`;
+  hint.hidden = false;
+}
+$("#billUser").addEventListener("change", () => { hintFor = ""; autofillBill(); });
+
 $("#billForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if ($("#billUser").value === ALL) return sendToAll();
   const uid = $("#billUser").value;
   const tenant = state.users.find((u) => (u.uid || u.id) === uid);
   if (!tenant) return toast("Please select a tenant.", "error");
@@ -851,9 +1159,14 @@ $("#billForm").addEventListener("submit", async (e) => {
       customMessage || `Your bill of ${peso(total)} is due on ${fmtDay(dueDate)}.`,
       "bill", { billId: billRef.id }
     );
+    if (tplFor(uid)) {
+      batch.update(doc(db, "billTemplates", uid), { sent: true, sentAt: serverTimestamp(), sentBillId: billRef.id });
+    }
     await batch.commit();
     toast(`Bill sent to ${displayName(tenant)}.`, "success");
     $("#billForm").reset();
+    $("#billHint").hidden = true;
+    hintFor = "";
     updateTotal();
   } catch (err) {
     fail(err);
@@ -917,7 +1230,6 @@ function billItem(b) {
       </div>
       <div class="req-actions">
         <span class="bill-amount">${esc(peso(b.total))}</span>
-        ${paid ? "" : `<button class="btn btn-success btn-sm" type="button" data-action="mark-paid" data-id="${esc(b.id)}">Mark as paid</button>`}
       </div>
     </div>`;
 }
@@ -928,56 +1240,6 @@ function renderBills() {
   $("#billList").innerHTML = list.length
     ? list.map(billItem).join("")
     : emptyRow("No bills sent yet", "Bills you send will be listed here.");
-}
-
-async function markPaid(id) {
-  const b = state.bills.find((x) => x.id === id);
-  if (!b || b.status === "paid") return;
-  const ok = await confirmDialog({
-    title: "Mark as paid?",
-    text: `Record a cash payment of ${peso(b.total)} from ${b.userName || "this tenant"}?`,
-    okLabel: "Mark as paid",
-  });
-  if (!ok) return;
-  const batch = writeBatch(db);
-  batch.update(doc(db, "bills", id), { status: "paid", paidAt: serverTimestamp() });
-  batch.set(doc(collection(db, "payments")), {
-    billId: id,
-    userId: b.userId || null,
-    userName: b.userName || "",
-    amount: Number(b.total) || 0,
-    method: "Cash",
-    description: b.dueDate ? `Bill due ${fmtDay(b.dueDate)}` : "Bill payment",
-    paidAt: serverTimestamp(),
-    createdAt: serverTimestamp(),
-    recordedBy: adminEmail,
-  });
-  queueNotification(batch, b.userId, "Payment received", `We received your payment of ${peso(b.total)}. Thank you!`, "payment", { billId: id });
-  await batch.commit();
-  toast("Payment recorded.", "success");
-}
-
-function renderPayments() {
-  const list = [...state.payments].sort((a, b) => toMs(b.paidAt || b.createdAt) - toMs(a.paidAt || a.createdAt));
-  const total = list.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  $("#paymentStats").innerHTML = statCard("Total collected", peso(total)) + statCard("Payments", list.length);
-
-  $("#paymentWrap").innerHTML = list.length
-    ? `<div class="table-wrap"><table>
-         <thead><tr><th>Tenant</th><th>Details</th><th>Method</th><th>Date</th><th>Amount</th></tr></thead>
-         <tbody>${list
-           .map(
-             (p) => `<tr>
-               <td class="strong">${esc(p.userName || p.userEmail || "—")}</td>
-               <td>${esc(p.description || p.note || "Payment")}</td>
-               <td>${esc(p.method || "—")}</td>
-               <td>${esc(fmtDate(p.paidAt || p.createdAt))}</td>
-               <td class="amount">${esc(peso(p.amount))}</td>
-             </tr>`
-           )
-           .join("")}</tbody>
-       </table></div>`
-    : emptyRow("No payments yet", "Payments will be recorded here when bills are marked as paid.", ICON.card);
 }
 
 const tsDate = (ts) => (ts && typeof ts.toDate === "function" ? ts.toDate() : null);
@@ -1162,102 +1424,11 @@ const fmtTime = (hhmm) => {
   return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
 };
 
-function proofItem(p, pending) {
-  const bill = state.bills.find((b) => b.id === p.billId);
-  const differs = bill && Math.abs(Number(bill.total) - Number(p.amount)) > 0.009;
-  const status = p.status === "approved" ? "confirmed" : p.status || "pending";
-  const label = p.status === "approved" ? "Approved" : p.status === "rejected" ? "Rejected" : "Pending";
-  return `
-    <div class="req-item">
-      ${p.imageData ? `<img class="proof-thumb" src="${esc(p.imageData)}" alt="Proof" data-action="view-proof" data-id="${esc(p.id)}" />` : `<div class="avatar-initial">${esc(initials(p.userName))}</div>`}
-      <div class="req-main">
-        <div class="req-title">
-          <strong>${esc(p.userName || "Unknown user")}</strong>
-          <span class="badge ${status}">${label}</span>
-          ${pending && differs ? `<span class="badge pending">Amount differs from bill</span>` : ""}
-        </div>
-        <span class="req-sub">${esc(p.method || "—")} · Ref ${esc(p.referenceNo || "—")}</span>
-        <span class="req-meta">Paid ${esc(peso(p.amount))}${bill ? ` · Bill ${esc(peso(bill.total))}${bill.dueDate ? `, due ${esc(fmtDay(bill.dueDate))}` : ""}` : ""}</span>
-        <span class="req-meta">Submitted ${esc(fmtDate(p.createdAt))}</span>
-      </div>
-      ${pending ? `<div class="req-actions">
-        <button class="btn btn-success btn-sm" type="button" data-action="approve-proof" data-id="${esc(p.id)}">Approve</button>
-        <button class="btn btn-reject btn-sm" type="button" data-action="reject-proof" data-id="${esc(p.id)}">Reject</button>
-      </div>` : ""}
-    </div>`;
-}
-
-function renderProofs() {
-  const sorted = [...state.proofs].sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
-  const pending = sorted.filter(isPending);
-  const done = sorted.filter((p) => !isPending(p));
-  $("#proofCount").textContent = pending.length;
-  $("#proofDoneCount").textContent = done.length;
+function renderProofBadge() {
+  const n = state.proofs.filter(isPending).length;
   const badge = $("#countProofs");
-  badge.textContent = pending.length;
-  badge.hidden = !pending.length;
-  $("#proofList").innerHTML = pending.length
-    ? pending.map((p) => proofItem(p, true)).join("")
-    : emptyRow("Nothing to review", "New payment proofs from tenants will show up here.");
-  $("#proofDoneList").innerHTML = done.length
-    ? done.map((p) => proofItem(p, false)).join("")
-    : emptyRow("No reviewed proofs yet", "Approved and rejected proofs are kept here.");
-}
-
-async function decideProof(id, decision) {
-  const p = state.proofs.find((x) => x.id === id);
-  if (!p || !isPending(p)) return;
-  const bill = state.bills.find((b) => b.id === p.billId);
-  const approve = decision === "approved";
-  if (approve && bill?.status === "paid") {
-    const proceed = await confirmDialog({
-      title: "Bill already paid",
-      text: "This bill is already marked as paid. Approve the proof anyway without recording another payment?",
-      okLabel: "Approve",
-    });
-    if (!proceed) return;
-  } else {
-    const ok = await confirmDialog({
-      title: approve ? "Approve this payment?" : "Reject this proof?",
-      text: approve
-        ? `Mark the bill as paid and record ${peso(p.amount)} from ${p.userName || "this tenant"}?`
-        : "The tenant will be notified so they can send a new proof.",
-      okLabel: approve ? "Approve" : "Reject",
-      danger: !approve,
-    });
-    if (!ok) return;
-  }
-  const batch = writeBatch(db);
-  batch.update(doc(db, "paymentProofs", id), { status: decision, handledAt: serverTimestamp(), handledBy: adminEmail });
-  if (approve) {
-    if (bill && bill.status !== "paid") {
-      batch.update(doc(db, "bills", bill.id), { status: "paid", paidAt: serverTimestamp() });
-      batch.set(doc(collection(db, "payments")), {
-        billId: bill.id,
-        userId: p.userId || bill.userId || null,
-        userName: p.userName || bill.userName || "",
-        amount: Number(p.amount) || Number(bill.total) || 0,
-        method: p.method || "Online",
-        description: bill.dueDate ? `Bill due ${fmtDay(bill.dueDate)}` : "Bill payment",
-        referenceNo: p.referenceNo || "",
-        paidAt: serverTimestamp(),
-        createdAt: serverTimestamp(),
-        recordedBy: adminEmail,
-      });
-    }
-    queueNotification(batch, p.userId, "Payment confirmed", `Your payment of ${peso(p.amount)} was confirmed. Thank you!`, "payment", { billId: p.billId });
-  } else {
-    queueNotification(batch, p.userId, "Payment proof rejected", "We couldn't confirm your payment proof. Please check the details and send a new one.", "payment", { billId: p.billId });
-  }
-  await batch.commit();
-  toast(approve ? "Payment approved." : "Proof rejected.", "success");
-}
-
-function viewProof(id) {
-  const p = state.proofs.find((x) => x.id === id);
-  if (!p?.imageData) return;
-  $("#imgModalPic").src = p.imageData;
-  openModal($("#imgModal"));
+  badge.textContent = n;
+  badge.hidden = !n;
 }
 
 function annItem(a) {
@@ -1326,283 +1497,6 @@ $("#annForm").addEventListener("submit", async (e) => {
   });
 });
 
-const round2 = (n) => Math.round(n * 100) / 100;
-const localMonth = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
-const monthLabel = (m) => {
-  const [y, mo] = String(m).split("-").map(Number);
-  return y && mo ? new Date(y, mo - 1, 1).toLocaleDateString("en-PH", { month: "long", year: "numeric" }) : String(m);
-};
-const split = (amount, n) => {
-  const cents = Math.round(amount * 100);
-  const base = Math.floor(cents / n);
-  const extra = cents - base * n;
-  return Array.from({ length: n }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
-};
-const readNum = (id) => {
-  const raw = $(`#${id}`).value;
-  if (raw === "") return NaN;
-  const v = Number(raw);
-  return Number.isFinite(v) && v >= 0 ? v : NaN;
-};
-const ratesOf = () => {
-  const s = state.settings.find((x) => x.id === "rates") || {};
-  return { electric: Number(s.electricityRate) || 0, water: Number(s.waterRate) || 0 };
-};
-const roomsSorted = () =>
-  [...state.rooms].sort((a, b) => (a.floor - b.floor) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
-const billableTenants = (room) => tenantsOf(room).filter((t) => t.uid);
-const lastReading = (roomId) =>
-  state.readings
-    .filter((r) => r.roomId === roomId)
-    .sort((a, b) => String(b.month).localeCompare(String(a.month)) || toMs(b.createdAt) - toMs(a.createdAt))[0];
-
-const BILL_LABELS = { rent: "Rent", water: "Water", electricity: "Electricity", other: "Other charges" };
-function standardMessage(first, items, total, dueText) {
-  const bullets = Object.entries(items)
-    .filter(([, v]) => v > 0)
-    .map(([k, v]) => `* ${BILL_LABELS[k]}: ${peso(v)}`);
-  return [
-    `Hi ${first || "there"},`, "", "Your new bill is ready.", "", ...bullets, "",
-    `Total: ${peso(total)}`, `Due date: ${dueText}`, "", "Please pay by the due date. Thank you!",
-  ].join("\n");
-}
-
-function renderRates() {
-  const { electric, water } = ratesOf();
-  const e = $("#rateElectric");
-  const w = $("#rateWater");
-  if (document.activeElement !== e) e.value = electric || "";
-  if (document.activeElement !== w) w.value = water || "";
-  renderCalc();
-}
-
-function renderRents() {
-  $("#rentCount").textContent = state.rooms.length;
-  const active = document.activeElement;
-  if (active && active.tagName === "INPUT" && $("#rentList").contains(active)) return;
-  const list = roomsSorted();
-  $("#rentList").innerHTML = list.length
-    ? list.map((r) => {
-        const n = tenantsOf(r).length;
-        return `<div class="rent-row">
-          <div class="rent-name"><strong>${esc(r.name)}</strong><span>${esc(floorName(r.floor))} · ${n} tenant${n === 1 ? "" : "s"}</span></div>
-          <input type="number" min="0" step="0.01" placeholder="0.00" value="${Number(r.rent) > 0 ? Number(r.rent) : ""}" data-rent-input="${esc(r.id)}" aria-label="Monthly rent for ${esc(r.name)}" />
-          <button class="btn btn-ghost btn-sm" type="button" data-action="save-rent" data-id="${esc(r.id)}">Save</button>
-        </div>`;
-      }).join("")
-    : emptyRow("No rooms yet", "Add a room first, then set its rent here.", ICON.room);
-}
-
-async function saveRent(id) {
-  const r = state.rooms.find((x) => x.id === id);
-  const input = $(`[data-rent-input="${CSS.escape(id)}"]`);
-  if (!r || !input) return;
-  const v = Number(input.value);
-  if (input.value === "" || !Number.isFinite(v) || v < 0) return toast("Enter a valid rent amount.", "error");
-  await updateDoc(doc(db, "rooms", id), { rent: round2(v), updatedAt: serverTimestamp() });
-  toast(`${r.name} rent saved: ${peso(v)}.`, "success");
-}
-
-$("#rateForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const el = Number($("#rateElectric").value);
-  const wa = Number($("#rateWater").value);
-  if (!(el > 0) || !(wa > 0)) return toast("Enter both rates (greater than 0).", "error");
-  await run($("#rateSubmit"), async () => {
-    await setDoc(doc(db, "settings", "rates"), {
-      electricityRate: round2(el), waterRate: round2(wa), updatedAt: serverTimestamp(), updatedBy: adminEmail,
-    });
-    toast("Rates saved.", "success");
-  });
-});
-
-function renderReadingRooms() {
-  const sel = $("#mrRoom");
-  const prev = sel.value;
-  const list = roomsSorted();
-  sel.innerHTML =
-    `<option value="">${list.length ? "Select a room…" : "No rooms yet"}</option>` +
-    list.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
-  if (prev && list.some((r) => r.id === prev)) sel.value = prev;
-}
-
-function calcReading() {
-  const room = state.rooms.find((r) => r.id === $("#mrRoom").value);
-  const { electric, water } = ratesOf();
-  const ep = readNum("mrElecPrev"), ec = readNum("mrElecCurr"), wp = readNum("mrWaterPrev"), wc = readNum("mrWaterCurr");
-  const ready = [ep, ec, wp, wc].every(Number.isFinite);
-  const eu = ready ? round2(ec - ep) : 0;
-  const wu = ready ? round2(wc - wp) : 0;
-  const rent = Number(room?.rent) || 0;
-  const eCost = round2(Math.max(0, eu) * electric);
-  const wCost = round2(Math.max(0, wu) * water);
-  const total = round2(rent + eCost + wCost);
-  const tenants = room ? billableTenants(room) : [];
-  let problem = "";
-  if (!room) problem = "Choose a room.";
-  else if (!(rent > 0)) problem = `Set the rent for ${room.name} in Room rent first.`;
-  else if (!(electric > 0 && water > 0)) problem = "Save the electricity and water rates first.";
-  else if (!ready) problem = "Enter all four meter readings.";
-  else if (eu < 0 || wu < 0) problem = "A current reading can't be lower than the previous one.";
-  else if (!tenants.length) problem = `${room.name} has no tenants to bill.`;
-  return { room, ep, ec, wp, wc, eu, wu, rent, eCost, wCost, total, tenants, electric, water, problem };
-}
-
-function sharesOf(c) {
-  const n = c.tenants.length;
-  if (!n) return [];
-  const r = split(c.rent, n), w = split(c.wCost, n), e = split(c.eCost, n);
-  return c.tenants.map((tenant, i) => ({ tenant, rent: r[i], water: w[i], electricity: e[i], total: round2(r[i] + w[i] + e[i]) }));
-}
-
-function renderCalc() {
-  const c = calcReading();
-  const box = $("#mrCalc");
-  if (!c.room) {
-    box.innerHTML = `<span class="calc-note">The bill will be worked out here.</span>`;
-    return;
-  }
-  const line = (label, value) => `<div class="calc-line"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
-  const shares = sharesOf(c);
-  box.innerHTML =
-    line(`Electricity · ${c.eu} kWh × ${peso(c.electric)}`, peso(c.eCost)) +
-    line(`Water · ${c.wu} m³ × ${peso(c.water)}`, peso(c.wCost)) +
-    line("Rent (fixed)", peso(c.rent)) +
-    `<div class="calc-line calc-total"><span>Room total</span><strong>${esc(peso(c.total))}</strong></div>` +
-    (shares.length
-      ? `<span class="calc-note">Split equally among ${shares.length} tenant${shares.length === 1 ? "" : "s"}: ${esc(shares.map((s) => `${s.tenant.name} ${peso(s.total)}`).join(", "))}</span>`
-      : "") +
-    (c.problem ? `<span class="calc-note">${esc(c.problem)}</span>` : "");
-}
-
-function fillPrevious() {
-  const room = state.rooms.find((r) => r.id === $("#mrRoom").value);
-  const last = room ? lastReading(room.id) : null;
-  $("#mrElecPrev").value = last ? last.electricCurr : "";
-  $("#mrWaterPrev").value = last ? last.waterCurr : "";
-  $("#mrElecCurr").value = "";
-  $("#mrWaterCurr").value = "";
-  $("#mrHint").textContent = !room
-    ? "Choose a room to begin."
-    : last
-      ? `Previous readings come from ${monthLabel(last.month)}. You can still edit them.`
-      : "No earlier reading for this room. Type the meter's starting numbers in the previous boxes.";
-  renderCalc();
-}
-
-$("#mrRoom").addEventListener("change", fillPrevious);
-["mrElecPrev", "mrElecCurr", "mrWaterPrev", "mrWaterCurr"].forEach((id) => $(`#${id}`).addEventListener("input", renderCalc));
-
-$("#readingForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const err = $("#mrError");
-  const showErr = (m) => { err.textContent = m; err.hidden = false; };
-  err.hidden = true;
-
-  const c = calcReading();
-  const month = $("#mrMonth").value;
-  const due = $("#mrDue").value;
-  if (c.problem) return showErr(c.problem);
-  if (!month) return showErr("Choose the month of this reading.");
-  if (!due) return showErr("Choose a due date.");
-  if (state.readings.some((r) => r.roomId === c.room.id && r.month === month))
-    return showErr(`${c.room.name} already has bills for ${monthLabel(month)}.`);
-
-  const count = c.tenants.length;
-  const ok = await confirmDialog({
-    title: `Create bills for ${c.room.name}?`,
-    text: `${count} tenant${count === 1 ? "" : "s"} will each be billed and notified. Room total: ${peso(c.total)} for ${monthLabel(month)}.`,
-    okLabel: "Create bills",
-  });
-  if (!ok) return;
-
-  await run($("#mrSubmit"), async () => {
-    const shares = sharesOf(c);
-    const useAi = $("#mrAi").checked;
-    const lang = $("#mrLang").value;
-    const dueText = fmtDay(due);
-    const note = `${monthLabel(month)}: electricity ${c.eu} kWh, water ${c.wu} m³`;
-    let aiFailed = false;
-    const batch = writeBatch(db);
-    const readingRef = doc(collection(db, "meterReadings"));
-    const billIds = [];
-
-    for (const s of shares) {
-      const person = state.users.find((u) => (u.uid || u.id) === s.tenant.uid);
-      const rawName = String(s.tenant.name || (person ? displayName(person) : ""));
-      const first = rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0];
-      const items = { rent: s.rent, water: s.water, electricity: s.electricity, other: 0 };
-      let message = standardMessage(first, items, s.total, dueText);
-      if (useAi && !aiFailed) {
-        try {
-          message = await draftBillMessage({ firstName: first, roomName: c.room.name, items, total: s.total, dueDate: dueText, note: "", language: lang });
-        } catch (error) {
-          aiFailed = true;
-          console.error(error);
-          toast(`${explainAiError(error)} Standard messages were used instead.`, "error");
-        }
-      }
-      const billRef = doc(collection(db, "bills"));
-      billIds.push(billRef.id);
-      batch.set(billRef, {
-        userId: s.tenant.uid,
-        userName: s.tenant.name,
-        userEmail: person?.email || "",
-        roomName: c.room.name,
-        rent: s.rent, water: s.water, electricity: s.electricity, other: 0, total: s.total,
-        dueDate: due,
-        note,
-        message,
-        status: "unpaid",
-        month,
-        readingId: readingRef.id,
-        createdAt: serverTimestamp(),
-        sentBy: adminEmail,
-      });
-      queueNotification(batch, s.tenant.uid, "New bill", message, "bill", { billId: billRef.id });
-    }
-
-    batch.set(readingRef, {
-      roomId: c.room.id, roomName: c.room.name, month,
-      electricPrev: c.ep, electricCurr: c.ec, electricUsed: c.eu, electricRate: c.electric, electricCost: c.eCost,
-      waterPrev: c.wp, waterCurr: c.wc, waterUsed: c.wu, waterRate: c.water, waterCost: c.wCost,
-      rent: c.rent, total: c.total, dueDate: due,
-      tenants: c.tenants.map((t) => ({ uid: t.uid, name: t.name })),
-      billIds,
-      createdAt: serverTimestamp(), createdBy: adminEmail,
-    });
-    await batch.commit();
-    toast(`Bills sent to ${count} tenant${count === 1 ? "" : "s"} in ${c.room.name}.`, "success");
-    $("#readingForm").reset();
-    $("#mrMonth").value = localMonth();
-    renderReadingRooms();
-    fillPrevious();
-  });
-});
-
-function renderReadings() {
-  const list = [...state.readings].sort(
-    (a, b) => String(b.month).localeCompare(String(a.month)) || toMs(b.createdAt) - toMs(a.createdAt)
-  );
-  $("#readingCount").textContent = list.length;
-  $("#readingList").innerHTML = list.length
-    ? `<div class="table-wrap"><table>
-         <thead><tr><th>Month</th><th>Room</th><th>Electricity</th><th>Water</th><th>Rent</th><th>Total</th></tr></thead>
-         <tbody>${list.map((r) => `<tr>
-           <td class="strong">${esc(monthLabel(r.month))}</td>
-           <td>${esc(r.roomName || "—")}</td>
-           <td>${esc(r.electricUsed)} kWh · ${esc(peso(r.electricCost))}</td>
-           <td>${esc(r.waterUsed)} m³ · ${esc(peso(r.waterCost))}</td>
-           <td>${esc(peso(r.rent))}</td>
-           <td class="amount">${esc(peso(r.total))}</td>
-         </tr>`).join("")}</tbody>
-       </table></div>`
-    : emptyRow("No readings yet", "Readings you enter will be saved here.", ICON.card);
-}
-
 const actions = {
   "set-status": (b) => setStatus(b.dataset.id, b.dataset.status),
   "occ-inc": (b) => changeOccupants(b.dataset.id, 1),
@@ -1613,11 +1507,6 @@ const actions = {
   "reject-reservation": (b) => decideReservation(b.dataset.id, "rejected"),
   "confirm-repair": (b) => decideRepair(b.dataset.id, "confirmed"),
   "reject-repair": (b) => decideRepair(b.dataset.id, "rejected"),
-  "mark-paid": (b) => markPaid(b.dataset.id),
-  "approve-proof": (b) => decideProof(b.dataset.id, "approved"),
-  "reject-proof": (b) => decideProof(b.dataset.id, "rejected"),
-  "view-proof": (b) => viewProof(b.dataset.id),
-  "save-rent": (b) => saveRent(b.dataset.id),
 };
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
@@ -1632,12 +1521,9 @@ function startApp(user) {
   if (user.photoURL) profileImg.src = user.photoURL;
 
   renderRooms(); renderStats(); renderReservations(); renderRepairs();
-  renderUserSelect(); renderBills(); renderPayments(); renderProofs(); renderAnnouncements(); updateTotal();
-  renderRates(); renderRents(); renderReadingRooms(); renderReadings();
-  $("#mrMonth").value = localMonth();
-  fillPrevious();
+  renderUserSelect(); renderBills(); renderProofBadge(); renderAnnouncements(); updateTotal();
 
-  listen("rooms", "rooms", () => { renderRooms(); renderStats(); renderReservations(); renderTenantModal(); renderRents(); renderReadingRooms(); renderCalc(); });
+  listen("rooms", "rooms", () => { renderRooms(); renderStats(); renderReservations(); renderTenantModal(); });
   listen("reservations", "reservations", renderReservations);
   listen("repairRequests", "repairs", () => {
     queueTriage();
@@ -1645,12 +1531,10 @@ function startApp(user) {
   });
   listen("users", "users", () => { renderUserSelect(); renderTenantModal(); renderGateLog(); });
   listen("timelogs", "logs", renderGateLog);
-  listen("bills", "bills", () => { renderBills(); renderProofs(); });
-  listen("payments", "payments", renderPayments);
-  listen("paymentProofs", "proofs", renderProofs);
+  listen("bills", "bills", renderBills);
+  listen("paymentProofs", "proofs", renderProofBadge);
   listen("announcements", "announcements", renderAnnouncements);
-  listen("settings", "settings", renderRates);
-  listen("meterReadings", "readings", renderReadings);
+  listen("billTemplates", "templates", () => { autofillBill(); });
 }
 
 onAuthStateChanged(auth, async (user) => {

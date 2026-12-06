@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Request History | Admin | Boarding House Utility &amp; Rent Billing System</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="request-history.css" />
+</head>
+<body>
+
+  <div class="gate" id="gate">
+    <div class="gate-card">
+      <div class="gate-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </div>
+      <h2 id="gateTitle">Checking access…</h2>
+      <p id="gateText">Please wait a moment.</p>
+      <div class="gate-actions" id="gateActions" hidden>
+        <a class="btn btn-primary" id="gateLogin" href="../index.html">Go to login</a>
+        <button class="btn btn-ghost" id="gateSignOut" type="button" hidden>Sign out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="main">
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <a class="btn btn-ghost btn-sm" href="admin.html#repair-request">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            Repair Request
+          </a>
+          <div class="page-heading">
+            <span class="crumb">Admin</span>
+            <h1>Request History</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="profile-wrap">
+            <button class="profile-link" id="profileBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Account">
+              <img id="profileImg" class="profile-img" alt="Admin profile picture" />
+            </button>
+            <div class="profile-menu" id="profileMenu" hidden>
+              <div class="pm-head">
+                <strong>Administrator</strong>
+                <span id="adminEmail">—</span>
+              </div>
+              <button class="pm-item" id="signOutBtn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="view active">
+          <div class="view-head view-head-row">
+            <div>
+              <h2>Request History</h2>
+              <p>Repair requests you have already confirmed or rejected.</p>
+            </div>
+            <div class="chips" id="historyFilter">
+              <button class="chip active" data-filter="all" type="button">All</button>
+              <button class="chip" data-filter="confirmed" type="button">Confirmed</button>
+              <button class="chip" data-filter="rejected" type="button">Rejected</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Handled Requests</h3>
+              <span class="pill" id="historyCount">0</span>
+            </div>
+            <div id="historyList"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="request-history.js"></script>
+</body>
+</html>

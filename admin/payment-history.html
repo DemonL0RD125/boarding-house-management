@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment History | Admin | Boarding House Utility &amp; Rent Billing System</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="payment-history.css" />
+</head>
+<body>
+
+  <div class="gate" id="gate">
+    <div class="gate-card">
+      <div class="gate-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </div>
+      <h2 id="gateTitle">Checking access…</h2>
+      <p id="gateText">Please wait a moment.</p>
+      <div class="gate-actions" id="gateActions" hidden>
+        <a class="btn btn-primary" id="gateLogin" href="../index.html">Go to login</a>
+        <button class="btn btn-ghost" id="gateSignOut" type="button" hidden>Sign out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="main">
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <a class="btn btn-ghost btn-sm" href="admin.html#user-bills">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+            User Bills
+          </a>
+          <div class="page-heading">
+            <span class="crumb">Admin</span>
+            <h1>Payment History</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="profile-wrap">
+            <button class="profile-link" id="profileBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Account">
+              <img id="profileImg" class="profile-img" alt="Admin profile picture" />
+            </button>
+            <div class="profile-menu" id="profileMenu" hidden>
+              <div class="pm-head">
+                <strong>Administrator</strong>
+                <span id="adminEmail">—</span>
+              </div>
+              <button class="pm-item" id="signOutBtn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="view active">
+          <div class="view-head">
+            <h2>Payment History</h2>
+            <p>Review payment proofs sent by tenants and see every payment received.</p>
+          </div>
+
+          <div class="stats stats-3" id="paymentStats"></div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Payment Proofs Waiting for Review</h3>
+              <span class="pill" id="proofCount">0</span>
+            </div>
+            <div id="proofList"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Payments Received</h3>
+              <span class="pill" id="paymentCount">0</span>
+            </div>
+            <div id="paymentWrap"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal" id="detailModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card img-card" role="dialog" aria-labelledby="detailTitle">
+      <div class="modal-head">
+        <div>
+          <h3 id="detailTitle">Payment details</h3>
+          <p id="detailSub"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="detailBody"></div>
+      <div class="modal-foot" id="detailFoot"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card modal-sm" role="alertdialog" aria-labelledby="confirmTitle">
+      <h3 id="confirmTitle">Are you sure?</h3>
+      <p class="confirm-text" id="confirmText"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="payment-history.js"></script>
+</body>
+</html>

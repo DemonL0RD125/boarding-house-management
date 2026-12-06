@@ -1,0 +1,6 @@
+@import url("admin.css");
+
+.main { margin-left: 0; }
+.topbar-left { gap: 14px; }
+.content { display: flex; justify-content: center; }
+.view { width: 100%; max-width: 1100px; }

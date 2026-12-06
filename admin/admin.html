@@ -70,17 +70,6 @@
           <span class="nav-count" id="countRepairs" hidden>0</span>
         </button>
 
-        <button class="nav-btn" data-target="request-history" type="button">
-          <span class="nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-              <path d="M3 3v5h5" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-          </span>
-          <span class="nav-text">Request History</span>
-        </button>
-
         <button class="nav-btn" data-target="user-bills" type="button">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -89,27 +78,6 @@
             </svg>
           </span>
           <span class="nav-text">User Bills</span>
-        </button>
-
-        <button class="nav-btn" data-target="meter-readings" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><path d="M12 18h.01"/></svg></span>
-          <span class="nav-text">Meter Readings</span>
-        </button>
-
-        <button class="nav-btn" data-target="payment-history" type="button">
-          <span class="nav-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2" y="5" width="20" height="14" rx="2" />
-              <path d="M2 10h20" />
-            </svg>
-          </span>
-          <span class="nav-text">Payment History</span>
-        </button>
-
-        <button class="nav-btn" data-target="payment-proofs" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 15 2 2 4-4"/></svg></span>
-          <span class="nav-text">Payment Proofs</span>
-          <span class="nav-count" id="countProofs" hidden>0</span>
         </button>
 
         <button class="nav-btn" data-target="announcements" type="button">
@@ -211,9 +179,15 @@
         </section>
 
         <section class="view" id="repair-request">
-          <div class="view-head">
-            <h2>Repair Request</h2>
-            <p>Confirm or reject repair requests sent by tenants. Handled requests move to Request History.</p>
+          <div class="view-head view-head-row">
+            <div>
+              <h2>Repair Request</h2>
+              <p>Confirm or reject repair requests sent by tenants. Handled requests move to Request History.</p>
+            </div>
+            <a class="btn btn-ghost" href="request-history.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+              Request History
+            </a>
           </div>
           <div class="panel">
             <div class="panel-head">
@@ -224,24 +198,24 @@
           </div>
         </section>
 
-        <section class="view" id="request-history">
-          <div class="view-head">
-            <h2>Request History</h2>
-            <p>Repair requests you have already confirmed or rejected.</p>
-          </div>
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Handled Requests</h3>
-              <span class="pill" id="historyCount">0</span>
-            </div>
-            <div id="historyList"></div>
-          </div>
-        </section>
 
         <section class="view" id="user-bills">
-          <div class="view-head">
-            <h2>User Bills</h2>
-            <p>Create a bill and send a notification to a specific tenant.</p>
+          <div class="view-head view-head-row">
+            <div>
+              <h2>User Bills</h2>
+              <p>Pick a tenant and the bill fills in from Settings. Review it and send.</p>
+            </div>
+            <div class="head-actions">
+            <a class="btn btn-ghost" href="bill-settings.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+              Settings
+            </a>
+            <a class="btn btn-ghost" href="payment-history.html">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+              Payment History
+              <span class="nav-count" id="countProofs" hidden>0</span>
+            </a>
+            </div>
           </div>
 
           <div class="bill-layout">
@@ -252,6 +226,9 @@
                 <label for="billUser">Tenant</label>
                 <select id="billUser" required></select>
               </div>
+
+              <p class="capacity-hint" id="billHint" hidden></p>
+              <div class="all-list" id="billAllList" hidden></div>
 
               <div class="field">
                 <label for="billRoom">Room <span class="optional">(optional)</span></label>
@@ -315,7 +292,7 @@
 
               <button class="btn btn-primary btn-block" type="submit" id="billSubmit">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
-                Send Bill &amp; Notify
+                <span id="billSubmitText">Send Bill &amp; Notify</span>
               </button>
             </form>
 
@@ -329,118 +306,7 @@
           </div>
         </section>
 
-        <section class="view" id="meter-readings">
-          <div class="view-head">
-            <h2>Meter Readings</h2>
-            <p>Enter each room's electricity and water readings. The bills for the tenants in that room are worked out and sent for you.</p>
-          </div>
 
-          <div class="bill-layout">
-            <div>
-              <form class="panel form-panel" id="rateForm" novalidate>
-                <div class="panel-head"><h3>Rates</h3></div>
-                <div class="field-row">
-                  <div class="field">
-                    <label for="rateElectric">Electricity (₱ per kWh)</label>
-                    <input id="rateElectric" type="number" min="0" step="0.01" placeholder="0.00" />
-                  </div>
-                  <div class="field">
-                    <label for="rateWater">Water (₱ per m³)</label>
-                    <input id="rateWater" type="number" min="0" step="0.01" placeholder="0.00" />
-                  </div>
-                </div>
-                <button class="btn btn-primary btn-block" type="submit" id="rateSubmit">Save rates</button>
-              </form>
-
-              <div class="panel">
-                <div class="panel-head">
-                  <h3>Room rent</h3>
-                  <span class="pill" id="rentCount">0</span>
-                </div>
-                <div class="rent-list" id="rentList"></div>
-              </div>
-            </div>
-
-            <form class="panel form-panel" id="readingForm" novalidate>
-              <div class="panel-head"><h3>New reading</h3></div>
-
-              <div class="field-row">
-                <div class="field">
-                  <label for="mrRoom">Room</label>
-                  <select id="mrRoom"></select>
-                </div>
-                <div class="field">
-                  <label for="mrMonth">Month</label>
-                  <input id="mrMonth" type="month" />
-                </div>
-              </div>
-
-              <div class="field-row">
-                <div class="field">
-                  <label for="mrElecPrev">Electricity previous (kWh)</label>
-                  <input id="mrElecPrev" type="number" min="0" step="0.01" />
-                </div>
-                <div class="field">
-                  <label for="mrElecCurr">Electricity current (kWh)</label>
-                  <input id="mrElecCurr" type="number" min="0" step="0.01" />
-                </div>
-              </div>
-
-              <div class="field-row">
-                <div class="field">
-                  <label for="mrWaterPrev">Water previous (m³)</label>
-                  <input id="mrWaterPrev" type="number" min="0" step="0.01" />
-                </div>
-                <div class="field">
-                  <label for="mrWaterCurr">Water current (m³)</label>
-                  <input id="mrWaterCurr" type="number" min="0" step="0.01" />
-                </div>
-              </div>
-
-              <p class="capacity-hint" id="mrHint">Choose a room to begin.</p>
-
-              <div class="field">
-                <label for="mrDue">Due date</label>
-                <input id="mrDue" type="date" />
-              </div>
-
-              <div class="field">
-                <div class="label-row">
-                  <label class="check"><input type="checkbox" id="mrAi" /> Write each message with AI</label>
-                  <div class="ai-tools">
-                    <select id="mrLang" aria-label="Message language">
-                      <option value="English">English</option>
-                      <option value="Tagalog">Tagalog</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div class="calc-box" id="mrCalc"></div>
-
-              <p class="form-error" id="mrError" hidden></p>
-
-              <button class="btn btn-primary btn-block" type="submit" id="mrSubmit">Create bills &amp; notify tenants</button>
-            </form>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Reading History</h3>
-              <span class="pill" id="readingCount">0</span>
-            </div>
-            <div id="readingList"></div>
-          </div>
-        </section>
-
-        <section class="view" id="payment-history">
-          <div class="view-head">
-            <h2>Payment History</h2>
-            <p>All payments received from tenants.</p>
-          </div>
-          <div class="stats stats-2" id="paymentStats"></div>
-          <div class="panel" id="paymentWrap"></div>
-        </section>
 
         <section class="view" id="gate-log">
           <div id="glMain">
@@ -478,26 +344,6 @@
           </div>
         </section>
 
-        <section class="view" id="payment-proofs">
-          <div class="view-head">
-            <h2>Payment Proofs</h2>
-            <p>Review the payment proofs tenants submit. Approving one marks the bill as paid.</p>
-          </div>
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Waiting for review</h3>
-              <span class="pill" id="proofCount">0</span>
-            </div>
-            <div id="proofList"></div>
-          </div>
-          <div class="panel" style="margin-top:22px">
-            <div class="panel-head">
-              <h3>Reviewed</h3>
-              <span class="pill" id="proofDoneCount">0</span>
-            </div>
-            <div id="proofDoneList"></div>
-          </div>
-        </section>
 
         <section class="view" id="announcements">
           <div class="view-head">
@@ -568,19 +414,6 @@
         </section>
 
       </main>
-    </div>
-  </div>
-
-  <div class="modal" id="imgModal" hidden>
-    <div class="modal-backdrop" data-close></div>
-    <div class="modal-card img-card">
-      <div class="modal-head">
-        <h3>Payment proof</h3>
-        <button type="button" class="icon-btn" data-close aria-label="Close">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-      <img id="imgModalPic" alt="Payment proof" />
     </div>
   </div>
 
