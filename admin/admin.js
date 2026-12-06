@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { triageRepair, draftBillMessage, draftAnnouncement, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
+import { triageRepair, draftBillMessage, draftAnnouncement, summarizeBills, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
 
 const DP_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DP_DOW = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -1033,14 +1033,14 @@ function renderAllSummary() {
     : "";
   $("#billAllList").hidden = !list.length;
   hint.textContent = list.length
-    ? `${list.length} saved bill${list.length === 1 ? "" : "s"} ready. Each tenant gets their own amounts from Settings. Pick a due date below to replace the saved one.`
-    : "Nothing is ready to send. Save the tenants' bills in Settings first.";
+    ? `${list.length} saved bill${list.length === 1 ? "" : "s"} ready. Each tenant gets their own amounts from Meter Bill Setup. Pick a due date below to replace the saved one.`
+    : "Nothing is ready to send. Save the tenants' bills in Meter Bill Setup first.";
   hint.hidden = false;
 }
 
 async function sendToAll() {
   const list = readyTemplates();
-  if (!list.length) return toast("Nothing is ready to send. Save the tenants' bills in Settings first.", "error");
+  if (!list.length) return toast("Nothing is ready to send. Save the tenants' bills in Meter Bill Setup first.", "error");
   const formDue = $("#billDue").value;
   if (list.some((t) => !(formDue || t.dueDate))) return toast("Choose a due date first. Some saved bills have none.", "error");
   const sum = list.reduce((n, t) => n + (Number(t.total) || 0), 0);
@@ -1097,7 +1097,7 @@ function autofillBill() {
   if (!uid) { hint.hidden = true; hintFor = ""; return; }
   const t = tplFor(uid);
   if (!t) {
-    hint.textContent = "No saved bill for this tenant yet. Set it up in Settings, or type the amounts below.";
+    hint.textContent = "No saved bill for this tenant yet. Set it up in Meter Bill Setup, or type the amounts below.";
     hint.hidden = false;
     hintFor = "";
     return;
@@ -1116,8 +1116,8 @@ function autofillBill() {
   updateTotal();
   const label = tplMonth(t.month);
   hint.textContent = t.sent
-    ? `Filled in from Settings${label ? ` (${label})` : ""}. This one was already sent.`
-    : `Filled in from Settings${label ? ` (${label})` : ""}. Review it and send.`;
+    ? `Filled in from Meter Bill Setup${label ? ` (${label})` : ""}. This one was already sent.`
+    : `Filled in from Meter Bill Setup${label ? ` (${label})` : ""}. Review it and send.`;
   hint.hidden = false;
 }
 $("#billUser").addEventListener("change", () => { hintFor = ""; autofillBill(); });
@@ -1210,11 +1210,24 @@ $("#billDraft").addEventListener("click", async (e) => {
   }
 });
 
+const AUTO_NOTE = /^(.+?): electricity (\d+(?:\.\d+)?) kWh, water (\d+(?:\.\d+)?) m³$/;
+
 function billItem(b) {
   const paid = b.status === "paid";
+  const auto = AUTO_NOTE.exec(String(b.note || "").trim());
+  const usage = auto ? { Electricity: `${auto[2]} kWh`, Water: `${auto[3]} m³` } : {};
   const parts = [
     ["Rent", b.rent], ["Water", b.water], ["Electricity", b.electricity], ["Other", b.other],
-  ].filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${peso(v)}`).join(" · ");
+  ].filter(([, v]) => Number(v) > 0)
+    .map(([k, v]) => `${k} ${peso(v)}${usage[k] ? ` (${usage[k]})` : ""}`)
+    .join(" · ");
+  const sent = new Date(toMs(b.createdAt)).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+  const meta = [
+    b.roomName || "",
+    auto ? auto[1] : "",
+    `Due ${b.dueDate ? fmtDay(b.dueDate) : "—"}`,
+    `Sent ${sent}`,
+  ].filter(Boolean).join(" · ");
   return `
     <div class="req-item bill-item">
       <div class="avatar-initial">${esc(initials(b.userName || b.userEmail))}</div>
@@ -1223,10 +1236,9 @@ function billItem(b) {
           <strong>${esc(b.userName || b.userEmail || "Unknown user")}</strong>
           <span class="badge ${paid ? "paid" : "unpaid"}">${paid ? "Paid" : "Unpaid"}</span>
         </div>
-        <span class="req-sub">${b.roomName ? `${esc(b.roomName)} · ` : ""}Due ${esc(b.dueDate ? fmtDay(b.dueDate) : "—")}</span>
-        ${parts ? `<span class="req-meta">${esc(parts)}</span>` : ""}
-        ${b.note ? `<p class="req-desc">${esc(b.note)}</p>` : ""}
-        <span class="req-meta">Sent ${esc(fmtDate(b.createdAt))}</span>
+        <span class="req-sub">${esc(meta)}</span>
+        ${parts ? `<span class="bill-parts">${esc(parts)}</span>` : ""}
+        ${b.note && !auto ? `<p class="req-desc">${esc(b.note)}</p>` : ""}
       </div>
       <div class="req-actions">
         <span class="bill-amount">${esc(peso(b.total))}</span>
@@ -1240,6 +1252,109 @@ function renderBills() {
   $("#billList").innerHTML = list.length
     ? list.map(billItem).join("")
     : emptyRow("No bills sent yet", "Bills you send will be listed here.");
+  updateBillSummary(list);
+}
+
+const billSummaryEl = document.createElement("div");
+billSummaryEl.className = "bill-summary";
+billSummaryEl.hidden = true;
+$("#billList").before(billSummaryEl);
+
+const BILL_SUMMARY_CACHE = "billSummaryCache";
+let billSummarySig = "";
+let billSummaryToken = 0;
+let billSummaryWarned = false;
+
+const readSummaryCache = (sig) => {
+  try {
+    const c = JSON.parse(localStorage.getItem(BILL_SUMMARY_CACHE) || "null");
+    return c && c.sig === sig ? String(c.text || "") : "";
+  } catch {
+    return "";
+  }
+};
+const writeSummaryCache = (sig, text) => {
+  try {
+    localStorage.setItem(BILL_SUMMARY_CACHE, JSON.stringify({ sig, text }));
+  } catch {
+    return;
+  }
+};
+
+function billStats(list) {
+  const now = new Date();
+  const today = dpIso(now.getFullYear(), now.getMonth(), now.getDate());
+  const s = { count: list.length, total: 0, paidCount: 0, paidTotal: 0, unpaidCount: 0, unpaidTotal: 0, overdueCount: 0, owing: [] };
+  const owing = new Map();
+  for (const b of list) {
+    const amount = Number(b.total) || 0;
+    s.total += amount;
+    if (b.status === "paid") {
+      s.paidCount++;
+      s.paidTotal += amount;
+      continue;
+    }
+    const overdue = !!b.dueDate && b.dueDate < today;
+    s.unpaidCount++;
+    s.unpaidTotal += amount;
+    if (overdue) s.overdueCount++;
+    const name = b.userName || b.userEmail || "Unknown user";
+    const row = owing.get(name) || { name, amount: 0, overdue: false };
+    row.amount += amount;
+    row.overdue = row.overdue || overdue;
+    owing.set(name, row);
+  }
+  s.owing = [...owing.values()].sort((a, b) => b.amount - a.amount);
+  return s;
+}
+
+function plainSummary(s) {
+  if (!s.unpaidCount) return s.count === 1 ? "The bill you sent has been paid." : "All the bills you sent have been paid.";
+  return `${s.paidCount} of ${s.count} bill${s.count === 1 ? "" : "s"} paid. ${s.unpaidCount} still unpaid${s.overdueCount ? `, ${s.overdueCount} of them overdue` : ""}.`;
+}
+
+function paintBillSummary(s, text, waiting = false) {
+  const facts = [
+    `${s.count} sent`,
+    `${peso(s.total)} billed`,
+    `${s.paidCount} paid`,
+    `${s.unpaidCount} unpaid (${peso(s.unpaidTotal)})`,
+  ];
+  if (s.overdueCount) facts.push(`${s.overdueCount} overdue`);
+  billSummaryEl.innerHTML = `<div class="ai-report">${ICON.spark}<div><span class="ai-report-label">AI Summary</span><p${waiting ? ' class="ai-wait"' : ""}>${esc(text)}</p><span class="bs-stats">${esc(facts.join(" · "))}</span></div></div>`;
+  billSummaryEl.hidden = false;
+}
+
+async function updateBillSummary(list) {
+  if (!list.length) {
+    billSummarySig = "";
+    billSummaryToken++;
+    billSummaryEl.hidden = true;
+    return;
+  }
+  const s = billStats(list);
+  const sig = JSON.stringify([s.count, s.paidCount, s.unpaidCount, s.overdueCount, Math.round(s.total * 100), s.owing.map((o) => [o.name, o.overdue])]);
+  if (sig === billSummarySig) return;
+  billSummarySig = sig;
+  const token = ++billSummaryToken;
+
+  const cached = readSummaryCache(sig);
+  if (cached) return paintBillSummary(s, cached);
+
+  paintBillSummary(s, "Summarizing with AI…", true);
+  let text = "";
+  try {
+    text = await summarizeBills(s);
+  } catch (err) {
+    console.error(err);
+    if (!billSummaryWarned) {
+      billSummaryWarned = true;
+      toast(explainAiError(err), "error");
+    }
+  }
+  if (token !== billSummaryToken) return;
+  if (text) writeSummaryCache(sig, text);
+  paintBillSummary(s, text || plainSummary(s));
 }
 
 const tsDate = (ts) => (ts && typeof ts.toDate === "function" ? ts.toDate() : null);
