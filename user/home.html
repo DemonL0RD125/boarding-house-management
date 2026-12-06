@@ -65,6 +65,18 @@
           <span class="count" id="billCount" hidden aria-label="Unread notices"></span>
         </button>
 
+        <button class="nav-btn" data-target="announcements" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z" />
+              <path d="M16 9a4 4 0 0 1 0 6" />
+              <path d="M19 6a8 8 0 0 1 0 12" />
+            </svg>
+          </span>
+          <span class="nav-text">Announcements</span>
+          <span class="count" id="announceCount" hidden aria-label="New announcements"></span>
+        </button>
+
         <a class="nav-btn" href="scan.html">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -140,6 +152,10 @@
           <div class="list" id="billList"></div>
         </section>
 
+        <section class="view" id="announcements">
+          <div class="list" id="announceList"></div>
+        </section>
+
 
       </main>
     </div>
@@ -154,7 +170,10 @@
       <div class="bill-letter" id="billLetter"></div>
       <div class="bill-foot">
         <span class="badge" id="billStatus"></span>
-        <button class="btn primary" id="billOk" type="button">Close</button>
+        <div class="bill-foot-actions">
+          <button class="btn" id="billProof" type="button" hidden>Send payment proof</button>
+          <button class="btn primary" id="billOk" type="button">Close</button>
+        </div>
       </div>
     </div>
   </div>

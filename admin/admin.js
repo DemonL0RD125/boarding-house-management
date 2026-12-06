@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { triageRepair, draftBillMessage, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
+import { triageRepair, draftBillMessage, draftAnnouncement, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
 
 const LOGIN_PAGE = "login.html";
 const MAX_FLOOR = 2;
@@ -209,7 +209,7 @@ function showGate({ title, text, login = true, signOutBtn = false }) {
 }
 const hideGate = () => { $("#gate").hidden = true; };
 
-const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [], logs: [] };
+const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [], logs: [], proofs: [], announcements: [] };
 let floorFilter = "all";
 let adminEmail = "";
 let started = false;
@@ -1152,6 +1152,176 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && gl.uid && !$$(".modal:not([hidden])").length) closeGateTenant();
 });
 
+const fmtTime = (hhmm) => {
+  const [h, m] = String(hhmm || "").split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return "";
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+};
+
+function proofItem(p, pending) {
+  const bill = state.bills.find((b) => b.id === p.billId);
+  const differs = bill && Math.abs(Number(bill.total) - Number(p.amount)) > 0.009;
+  const status = p.status === "approved" ? "confirmed" : p.status || "pending";
+  const label = p.status === "approved" ? "Approved" : p.status === "rejected" ? "Rejected" : "Pending";
+  return `
+    <div class="req-item">
+      ${p.imageData ? `<img class="proof-thumb" src="${esc(p.imageData)}" alt="Proof" data-action="view-proof" data-id="${esc(p.id)}" />` : `<div class="avatar-initial">${esc(initials(p.userName))}</div>`}
+      <div class="req-main">
+        <div class="req-title">
+          <strong>${esc(p.userName || "Unknown user")}</strong>
+          <span class="badge ${status}">${label}</span>
+          ${pending && differs ? `<span class="badge pending">Amount differs from bill</span>` : ""}
+        </div>
+        <span class="req-sub">${esc(p.method || "—")} · Ref ${esc(p.referenceNo || "—")}</span>
+        <span class="req-meta">Paid ${esc(peso(p.amount))}${bill ? ` · Bill ${esc(peso(bill.total))}${bill.dueDate ? `, due ${esc(fmtDay(bill.dueDate))}` : ""}` : ""}</span>
+        <span class="req-meta">Submitted ${esc(fmtDate(p.createdAt))}</span>
+      </div>
+      ${pending ? `<div class="req-actions">
+        <button class="btn btn-success btn-sm" type="button" data-action="approve-proof" data-id="${esc(p.id)}">Approve</button>
+        <button class="btn btn-reject btn-sm" type="button" data-action="reject-proof" data-id="${esc(p.id)}">Reject</button>
+      </div>` : ""}
+    </div>`;
+}
+
+function renderProofs() {
+  const sorted = [...state.proofs].sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
+  const pending = sorted.filter(isPending);
+  const done = sorted.filter((p) => !isPending(p));
+  $("#proofCount").textContent = pending.length;
+  $("#proofDoneCount").textContent = done.length;
+  const badge = $("#countProofs");
+  badge.textContent = pending.length;
+  badge.hidden = !pending.length;
+  $("#proofList").innerHTML = pending.length
+    ? pending.map((p) => proofItem(p, true)).join("")
+    : emptyRow("Nothing to review", "New payment proofs from tenants will show up here.");
+  $("#proofDoneList").innerHTML = done.length
+    ? done.map((p) => proofItem(p, false)).join("")
+    : emptyRow("No reviewed proofs yet", "Approved and rejected proofs are kept here.");
+}
+
+async function decideProof(id, decision) {
+  const p = state.proofs.find((x) => x.id === id);
+  if (!p || !isPending(p)) return;
+  const bill = state.bills.find((b) => b.id === p.billId);
+  const approve = decision === "approved";
+  if (approve && bill?.status === "paid") {
+    const proceed = await confirmDialog({
+      title: "Bill already paid",
+      text: "This bill is already marked as paid. Approve the proof anyway without recording another payment?",
+      okLabel: "Approve",
+    });
+    if (!proceed) return;
+  } else {
+    const ok = await confirmDialog({
+      title: approve ? "Approve this payment?" : "Reject this proof?",
+      text: approve
+        ? `Mark the bill as paid and record ${peso(p.amount)} from ${p.userName || "this tenant"}?`
+        : "The tenant will be notified so they can send a new proof.",
+      okLabel: approve ? "Approve" : "Reject",
+      danger: !approve,
+    });
+    if (!ok) return;
+  }
+  const batch = writeBatch(db);
+  batch.update(doc(db, "paymentProofs", id), { status: decision, handledAt: serverTimestamp(), handledBy: adminEmail });
+  if (approve) {
+    if (bill && bill.status !== "paid") {
+      batch.update(doc(db, "bills", bill.id), { status: "paid", paidAt: serverTimestamp() });
+      batch.set(doc(collection(db, "payments")), {
+        billId: bill.id,
+        userId: p.userId || bill.userId || null,
+        userName: p.userName || bill.userName || "",
+        amount: Number(p.amount) || Number(bill.total) || 0,
+        method: p.method || "Online",
+        description: bill.dueDate ? `Bill due ${fmtDay(bill.dueDate)}` : "Bill payment",
+        referenceNo: p.referenceNo || "",
+        paidAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        recordedBy: adminEmail,
+      });
+    }
+    queueNotification(batch, p.userId, "Payment confirmed", `Your payment of ${peso(p.amount)} was confirmed. Thank you!`, "payment", { billId: p.billId });
+  } else {
+    queueNotification(batch, p.userId, "Payment proof rejected", "We couldn't confirm your payment proof. Please check the details and send a new one.", "payment", { billId: p.billId });
+  }
+  await batch.commit();
+  toast(approve ? "Payment approved." : "Proof rejected.", "success");
+}
+
+function viewProof(id) {
+  const p = state.proofs.find((x) => x.id === id);
+  if (!p?.imageData) return;
+  $("#imgModalPic").src = p.imageData;
+  openModal($("#imgModal"));
+}
+
+function annItem(a) {
+  return `
+    <div class="req-item">
+      <div class="avatar-initial">${esc(initials(a.title))}</div>
+      <div class="req-main">
+        <div class="req-title"><strong>${esc(a.title)}</strong></div>
+        <p class="ann-body">${esc(a.message)}</p>
+        <span class="req-meta">Posted ${esc(fmtDate(a.createdAt))}</span>
+      </div>
+    </div>`;
+}
+
+function renderAnnouncements() {
+  const list = [...state.announcements].sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
+  $("#annCount").textContent = list.length;
+  $("#annList").innerHTML = list.length
+    ? list.map(annItem).join("")
+    : emptyRow("No announcements yet", "Announcements you post will be listed here.");
+}
+
+$("#annDraft").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const topic = $("#annTopic").value.trim();
+  if (!topic) return toast("Enter the topic first.", "error");
+  const date = $("#annDate").value;
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = "Drafting…";
+  try {
+    const draft = await draftAnnouncement({
+      topic,
+      dateText: date ? fmtDay(date) : "",
+      timeText: fmtTime($("#annTime").value),
+      place: $("#annPlace").value.trim(),
+      language: $("#annLang").value,
+    });
+    $("#annTitle").value = draft.title;
+    $("#annMessage").value = draft.message;
+    toast("Draft ready. Review and edit it before posting.", "success");
+  } catch (err) {
+    console.error(err);
+    toast(explainAiError(err), "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+});
+
+$("#annForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const title = $("#annTitle").value.trim();
+  const message = $("#annMessage").value.trim();
+  if (!title || !message) return toast("Add a title and a message first.", "error");
+  const ok = await confirmDialog({
+    title: "Post announcement?",
+    text: "Every tenant will be able to read it on their Announcements page.",
+    okLabel: "Post",
+  });
+  if (!ok) return;
+  await run($("#annSubmit"), async () => {
+    await addDoc(collection(db, "announcements"), { title, message, createdAt: serverTimestamp(), sentBy: adminEmail });
+    $("#annForm").reset();
+    toast("Announcement posted.", "success");
+  });
+});
+
 const actions = {
   "set-status": (b) => setStatus(b.dataset.id, b.dataset.status),
   "occ-inc": (b) => changeOccupants(b.dataset.id, 1),
@@ -1163,6 +1333,9 @@ const actions = {
   "confirm-repair": (b) => decideRepair(b.dataset.id, "confirmed"),
   "reject-repair": (b) => decideRepair(b.dataset.id, "rejected"),
   "mark-paid": (b) => markPaid(b.dataset.id),
+  "approve-proof": (b) => decideProof(b.dataset.id, "approved"),
+  "reject-proof": (b) => decideProof(b.dataset.id, "rejected"),
+  "view-proof": (b) => viewProof(b.dataset.id),
 };
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
@@ -1177,7 +1350,7 @@ function startApp(user) {
   if (user.photoURL) profileImg.src = user.photoURL;
 
   renderRooms(); renderStats(); renderReservations(); renderRepairs();
-  renderUserSelect(); renderBills(); renderPayments(); updateTotal();
+  renderUserSelect(); renderBills(); renderPayments(); renderProofs(); renderAnnouncements(); updateTotal();
 
   listen("rooms", "rooms", () => { renderRooms(); renderStats(); renderReservations(); renderTenantModal(); });
   listen("reservations", "reservations", renderReservations);
@@ -1187,8 +1360,10 @@ function startApp(user) {
   });
   listen("users", "users", () => { renderUserSelect(); renderTenantModal(); renderGateLog(); });
   listen("timelogs", "logs", renderGateLog);
-  listen("bills", "bills", renderBills);
+  listen("bills", "bills", () => { renderBills(); renderProofs(); });
   listen("payments", "payments", renderPayments);
+  listen("paymentProofs", "proofs", renderProofs);
+  listen("announcements", "announcements", renderAnnouncements);
 }
 
 onAuthStateChanged(auth, async (user) => {

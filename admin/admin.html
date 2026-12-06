@@ -101,6 +101,17 @@
           <span class="nav-text">Payment History</span>
         </button>
 
+        <button class="nav-btn" data-target="payment-proofs" type="button">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 15 2 2 4-4"/></svg></span>
+          <span class="nav-text">Payment Proofs</span>
+          <span class="nav-count" id="countProofs" hidden>0</span>
+        </button>
+
+        <button class="nav-btn" data-target="announcements" type="button">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/></svg></span>
+          <span class="nav-text">Announcements</span>
+        </button>
+
         <button class="nav-btn" data-target="gate-log" type="button">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -358,7 +369,109 @@
           </div>
         </section>
 
+        <section class="view" id="payment-proofs">
+          <div class="view-head">
+            <h2>Payment Proofs</h2>
+            <p>Review the payment proofs tenants submit. Approving one marks the bill as paid.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Waiting for review</h3>
+              <span class="pill" id="proofCount">0</span>
+            </div>
+            <div id="proofList"></div>
+          </div>
+          <div class="panel" style="margin-top:22px">
+            <div class="panel-head">
+              <h3>Reviewed</h3>
+              <span class="pill" id="proofDoneCount">0</span>
+            </div>
+            <div id="proofDoneList"></div>
+          </div>
+        </section>
+
+        <section class="view" id="announcements">
+          <div class="view-head">
+            <h2>Announcements</h2>
+            <p>Post a notice that every tenant can read on their Announcements page. Give the topic, date, time and place and let AI write the message.</p>
+          </div>
+          <div class="bill-layout">
+            <form class="panel form-panel" id="annForm" novalidate>
+              <div class="panel-head"><h3>New Announcement</h3></div>
+
+              <div class="field">
+                <label for="annTopic">Topic</label>
+                <input id="annTopic" maxlength="150" placeholder="e.g. Monthly house meeting" autocomplete="off" />
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="annDate">Date <span class="optional">(optional)</span></label>
+                  <input id="annDate" type="date" />
+                </div>
+                <div class="field">
+                  <label for="annTime">Time <span class="optional">(optional)</span></label>
+                  <input id="annTime" type="time" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="annPlace">Place <span class="optional">(optional)</span></label>
+                <input id="annPlace" maxlength="80" placeholder="e.g. Common area, ground floor" autocomplete="off" />
+              </div>
+
+              <div class="field">
+                <div class="label-row">
+                  <label for="annTitle">Title</label>
+                  <div class="ai-tools">
+                    <select id="annLang" aria-label="Message language">
+                      <option value="English">English</option>
+                      <option value="Tagalog">Tagalog</option>
+                    </select>
+                    <button class="btn btn-ai btn-sm" type="button" id="annDraft">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
+                      Draft with AI
+                    </button>
+                  </div>
+                </div>
+                <input id="annTitle" maxlength="80" placeholder="Short title" autocomplete="off" />
+              </div>
+
+              <div class="field">
+                <label for="annMessage">Message</label>
+                <textarea id="annMessage" rows="7" maxlength="600" placeholder="Write the announcement, or draft it with AI and edit it."></textarea>
+              </div>
+
+              <button class="btn btn-primary btn-block" type="submit" id="annSubmit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
+                Post announcement
+              </button>
+            </form>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Posted Announcements</h3>
+                <span class="pill" id="annCount">0</span>
+              </div>
+              <div id="annList"></div>
+            </div>
+          </div>
+        </section>
+
       </main>
+    </div>
+  </div>
+
+  <div class="modal" id="imgModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card img-card">
+      <div class="modal-head">
+        <h3>Payment proof</h3>
+        <button type="button" class="icon-btn" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <img id="imgModalPic" alt="Payment proof" />
     </div>
   </div>
 

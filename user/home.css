@@ -619,3 +619,7 @@ svg {
   background: var(--primary);
   vertical-align: middle;
 }
+
+.btn[hidden] { display: none; }
+.bill-foot-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.ann-body { white-space: pre-line; }

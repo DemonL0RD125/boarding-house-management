@@ -3,6 +3,8 @@ import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/
 import {
   collection, query, where, onSnapshot, addDoc, updateDoc, doc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { openPaymentProof } from "./payment-proof.js";
+import "./chatbot.js";
 
 const LOGIN = "login.html";
 const $ = (id) => document.getElementById(id);
@@ -75,7 +77,7 @@ const capacity = (r) => (r.bedType === "double" ? r.decks * 2 : 1);
 const roomLabel = (r) => (r.status === "occupied" && r.bedType === "double" ? `Occupied ${r.occupants || 0}/${capacity(r)}` : { available: "Available", occupied: "Occupied", reserved: "Reserved", maintenance: "Under Maintenance" }[r.status] || "Available");
 const reservable = (r) => r.status === "available" || (r.status === "occupied" && r.bedType === "double" && (r.occupants || 0) < capacity(r));
 
-const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [] };
+const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [], proofs: [], announcements: [] };
 const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth.currentUser?.email || "Tenant";
 
 const tenantLine = (r) =>
@@ -179,12 +181,12 @@ const parseMessage = (text) => {
 };
 
 const noteFor = (b) => {
-  const byId = state.notifs.find((n) => n.billId === b.id);
+  const byId = state.notifs.find((n) => n.billId === b.id && (!n.type || n.type === "bill"));
   if (byId) return byId;
   const t = b.createdAt?.seconds;
   if (!t) return null;
   return state.notifs
-    .filter((n) => n.createdAt?.seconds && Math.abs(n.createdAt.seconds - t) <= 120)
+    .filter((n) => (!n.type || n.type === "bill") && n.createdAt?.seconds && Math.abs(n.createdAt.seconds - t) <= 120)
     .sort((x, y) => Math.abs(x.createdAt.seconds - t) - Math.abs(y.createdAt.seconds - t))[0] || null;
 };
 
@@ -251,9 +253,37 @@ const updateBadge = () => {
   $("billCount").textContent = unread;
 };
 
+let openBillId = null;
+
+const syncProofBtn = () => {
+  const btn = $("billProof");
+  const b = state.bills.find((x) => x.id === openBillId);
+  if (!b || b.status === "paid" || $("billModal").hidden) {
+    btn.hidden = true;
+    return;
+  }
+  const mine = state.proofs.filter((p) => p.billId === b.id).sort(newest);
+  const last = mine[0];
+  btn.hidden = false;
+  if (last && last.status === "pending") {
+    btn.disabled = true;
+    btn.textContent = "Proof pending review";
+  } else {
+    btn.disabled = false;
+    btn.textContent = last && last.status === "rejected" ? "Send a new proof" : "Send payment proof";
+  }
+};
+
+$("billProof").addEventListener("click", () => {
+  const b = state.bills.find((x) => x.id === openBillId);
+  if (!b) return;
+  openPaymentProof({ id: b.id, total: detailsOf(b).total, userName: myName() });
+});
+
 const openBill = (id) => {
   const b = state.bills.find((x) => x.id === id);
   if (!b) return;
+  openBillId = id;
   const { items, total } = detailsOf(b);
   const paid = b.status === "paid";
   $("billLetter").innerHTML = `<p>Hi ${esc(firstName())},</p>
@@ -264,6 +294,7 @@ const openBill = (id) => {
   $("billStatus").className = `badge ${paid ? "paid" : "unpaid"}`;
   $("billStatus").textContent = paid ? "Paid" : "Unpaid";
   $("billModal").hidden = false;
+  syncProofBtn();
   $("billOk").focus();
   const note = noteFor(b);
   if (note && !note.read) updateDoc(doc(db, "notifications", note.id), { read: true }).catch(console.error);
@@ -274,6 +305,7 @@ const openBill = (id) => {
 
 const closeBill = () => {
   $("billModal").hidden = true;
+  openBillId = null;
 };
 
 $("billList").addEventListener("click", (e) => {
@@ -296,6 +328,44 @@ $("billClose").addEventListener("click", closeBill);
 $("billOk").addEventListener("click", closeBill);
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeBill());
 
+let annSeen = 0;
+let annViewed = false;
+const annKey = () => `annSeen:${auth.currentUser?.uid}`;
+const annTime = (a) => (a.createdAt?.seconds || 0) * 1000 || Date.now();
+
+const renderAnnouncements = () => {
+  const list = [...state.announcements].sort(newest);
+  $("announceList").innerHTML = list.length
+    ? list.map((a) => {
+        const isNew = annTime(a) > annSeen;
+        return `<div class="item${isNew ? " unread" : ""}"><div>
+          <div class="item-title">${esc(a.title)}${isNew ? ' <span class="new-tag">New</span>' : ""}</div>
+          <div class="item-sub ann-body">${esc(a.message)}</div>
+          <div class="item-time">${when(a.createdAt)}</div></div></div>`;
+      }).join("")
+    : empty("No announcements", "Notices from your landlord will show up here.");
+  const fresh = annViewed ? 0 : state.announcements.filter((a) => annTime(a) > annSeen).length;
+  $("announceCount").hidden = !fresh;
+  $("announceCount").textContent = fresh;
+  if ($("announcements").classList.contains("active")) markAnnouncementsSeen();
+};
+
+const markAnnouncementsSeen = () => {
+  if (annViewed || !auth.currentUser) return;
+  annViewed = true;
+  try {
+    localStorage.setItem(annKey(), String(Date.now()));
+  } catch (e) {
+    console.error(e);
+  }
+  $("announceCount").hidden = true;
+};
+
+document.querySelector('.nav-btn[data-target="announcements"]').addEventListener("click", () => {
+  markAnnouncementsSeen();
+  renderAnnouncements();
+});
+
 const listen = (col, uid, render) =>
   onSnapshot(
     query(collection(db, col), where("userId", "==", uid)),
@@ -313,6 +383,11 @@ onAuthStateChanged(auth, (user) => {
   }
 
   loadRead();
+  try {
+    annSeen = Number(localStorage.getItem(annKey())) || 0;
+  } catch (e) {
+    annSeen = 0;
+  }
 
   onSnapshot(doc(db, "users", user.uid), (snap) => {
     state.me = snap.exists() ? snap.data() : null;
@@ -336,6 +411,14 @@ onAuthStateChanged(auth, (user) => {
     state.bills = items;
     renderBills();
   });
+  listen("paymentProofs", user.uid, (items) => {
+    state.proofs = items;
+    syncProofBtn();
+  });
+  onSnapshot(collection(db, "announcements"), (snap) => {
+    state.announcements = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderAnnouncements();
+  }, console.error);
   listen("notifications", user.uid, (items) => {
     state.notifs = items;
     renderBills();
