@@ -75,7 +75,7 @@ const capacity = (r) => (r.bedType === "double" ? r.decks * 2 : 1);
 const roomLabel = (r) => (r.status === "occupied" && r.bedType === "double" ? `Occupied ${r.occupants || 0}/${capacity(r)}` : { available: "Available", occupied: "Occupied", reserved: "Reserved", maintenance: "Under Maintenance" }[r.status] || "Available");
 const reservable = (r) => r.status === "available" || (r.status === "occupied" && r.bedType === "double" && (r.occupants || 0) < capacity(r));
 
-const state = { me: null, rooms: [], reservations: [] };
+const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [] };
 const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth.currentUser?.email || "Tenant";
 
 const tenantLine = (r) =>
@@ -142,7 +142,7 @@ $("repairForm").addEventListener("submit", async (e) => {
   const btn = e.target.querySelector("button[type=submit]");
   btn.disabled = true;
   try {
-    await addDoc(collection(db, "repairs"), {
+    await addDoc(collection(db, "repairRequests"), {
       userId: auth.currentUser.uid,
       userName: myName(),
       title: $("repairTitle").value.trim(),
@@ -159,28 +159,142 @@ $("repairForm").addEventListener("submit", async (e) => {
   btn.disabled = false;
 });
 
-const renderBills = (items) => {
-  const list = items.sort(newest);
+const peso = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = (v) => {
+  const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+};
+const cap = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
+const dueText = (d) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(d || "")
+    ? new Date(d + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : String(d || "");
+const firstName = () => state.me?.firstName || String(myName()).split(" ")[0];
+
+const parseMessage = (text) => {
+  const body = String(text || "");
+  const items = [...body.matchAll(/\*\s*([A-Za-z][A-Za-z ]*?):\s*(?:₱|PHP\s*)?([\d,]+(?:\.\d+)?)/g)].map((m) => ({ label: m[1].trim(), amount: num(m[2]) }));
+  const total = body.match(/Total:\s*(?:₱|PHP\s*)?([\d,]+(?:\.\d+)?)/i);
+  return { items, total: total ? num(total[1]) : 0 };
+};
+
+const noteFor = (b) => {
+  const byId = state.notifs.find((n) => n.billId === b.id);
+  if (byId) return byId;
+  const t = b.createdAt?.seconds;
+  if (!t) return null;
+  return state.notifs
+    .filter((n) => n.createdAt?.seconds && Math.abs(n.createdAt.seconds - t) <= 120)
+    .sort((x, y) => Math.abs(x.createdAt.seconds - t) - Math.abs(y.createdAt.seconds - t))[0] || null;
+};
+
+const detailsOf = (b) => {
+  const note = noteFor(b);
+  const parsed = note ? parseMessage(note.message) : { items: [], total: 0 };
+  let items = [];
+  if (Array.isArray(b.items) && b.items.length) {
+    items = b.items.map((i) => ({ label: i.label || i.name || i.type || "Item", amount: num(i.amount) }));
+  } else {
+    items = [["Rent", b.rent], ["Water", b.water], ["Electricity", b.electricity]]
+      .filter(([, v]) => v !== undefined && v !== null && v !== "")
+      .map(([label, v]) => ({ label, amount: num(v) }));
+  }
+  if (!items.length) items = parsed.items;
+  if (!items.length) items = [{ label: b.type && !/^bill$/i.test(b.type) ? cap(b.type) : "Bill", amount: num(b.amount) }];
+  const sum = items.reduce((s, i) => s + i.amount, 0);
+  const total = num(b.amount) || num(b.total) || num(b.totalAmount) || parsed.total || sum;
+  return { items, total };
+};
+
+let readIds = new Set();
+const readKey = () => `readBills:${auth.currentUser?.uid}`;
+const loadRead = () => {
+  try {
+    readIds = new Set(JSON.parse(localStorage.getItem(readKey()) || "[]"));
+  } catch (e) {
+    readIds = new Set();
+  }
+};
+const saveRead = () => {
+  try {
+    localStorage.setItem(readKey(), JSON.stringify([...readIds]));
+  } catch (e) {
+    console.error(e);
+  }
+};
+const isUnread = (b) => {
+  const note = noteFor(b);
+  return note ? !note.read : !readIds.has(b.id);
+};
+
+const renderBills = () => {
+  const list = [...state.bills].sort(newest);
   $("billList").innerHTML = list.length
-    ? list.map((b) => `<div class="item"><div><div class="item-title">${esc(b.type)} bill</div>
-        <div class="item-sub">Due ${esc(b.dueDate)}${b.note ? " &bull; " + esc(b.note) : ""}</div><div class="item-time">Sent ${when(b.createdAt)}</div></div>
-        <div class="item-end"><span class="amount">${money(b.amount)}</span><span class="badge ${b.status}">${b.status === "paid" ? "Paid" : "Unpaid"}</span></div></div>`).join("")
+    ? list.map((b) => {
+        const { total } = detailsOf(b);
+        const title = b.type && !/^bill$/i.test(b.type) ? `${esc(cap(b.type))} bill` : "Boarding house bill";
+        const paid = b.status === "paid";
+        const unread = isUnread(b);
+        return `<div class="item clickable${unread ? " unread" : ""}" role="button" tabindex="0" data-bill="${b.id}">
+          <div><div class="item-title">${title}${unread ? ' <span class="new-tag">New</span>' : ""}</div>
+          <div class="item-sub">Due ${esc(dueText(b.dueDate))}${b.note ? " &bull; " + esc(b.note) : ""}</div>
+          <div class="item-time">Sent ${when(b.createdAt)} &bull; Click to view details</div></div>
+          <div class="item-end"><span class="amount">${money(total)}</span><span class="badge ${paid ? "paid" : "unpaid"}">${paid ? "Paid" : "Unpaid"}</span></div></div>`;
+      }).join("")
     : empty("No bills yet", "Your rent, water and electricity bills will show up here.");
+  updateBadge();
 };
 
-const renderNotifs = (items) => {
-  const list = items.filter((n) => !n.read).sort(newest);
-  $("billCount").hidden = !list.length;
-  $("billCount").textContent = list.length;
-  $("notifList").innerHTML = list.map((n) => `<div class="item alert"><div><div class="item-title">${esc(n.title)}</div>
-    <div class="item-sub">${esc(n.message)}</div><div class="item-time">${when(n.createdAt)}</div></div>
-    <button class="btn sm" data-read="${n.id}" type="button">Mark as read</button></div>`).join("");
+const updateBadge = () => {
+  const unread = state.bills.filter(isUnread).length;
+  $("billCount").hidden = !unread;
+  $("billCount").textContent = unread;
 };
 
-$("notifList").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-read]");
-  if (btn) updateDoc(doc(db, "notifications", btn.dataset.read), { read: true }).catch(console.error);
+const openBill = (id) => {
+  const b = state.bills.find((x) => x.id === id);
+  if (!b) return;
+  const { items, total } = detailsOf(b);
+  const paid = b.status === "paid";
+  $("billLetter").innerHTML = `<p>Hi ${esc(firstName())},</p>
+    <p>Your new bill is ready.</p>
+    <ul>${items.map((i) => `<li>${esc(i.label)}: ${peso(i.amount)}</li>`).join("")}</ul>
+    <p class="letter-total">Total: ${peso(total)}<br><span>Due date: ${esc(dueText(b.dueDate))}</span></p>
+    <p>Please pay by the due date. Thank you!</p>`;
+  $("billStatus").className = `badge ${paid ? "paid" : "unpaid"}`;
+  $("billStatus").textContent = paid ? "Paid" : "Unpaid";
+  $("billModal").hidden = false;
+  $("billOk").focus();
+  const note = noteFor(b);
+  if (note && !note.read) updateDoc(doc(db, "notifications", note.id), { read: true }).catch(console.error);
+  readIds.add(b.id);
+  saveRead();
+  renderBills();
+};
+
+const closeBill = () => {
+  $("billModal").hidden = true;
+};
+
+$("billList").addEventListener("click", (e) => {
+  const card = e.target.closest("[data-bill]");
+  if (card) openBill(card.dataset.bill);
 });
+
+$("billList").addEventListener("keydown", (e) => {
+  const card = e.target.closest("[data-bill]");
+  if (card && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    openBill(card.dataset.bill);
+  }
+});
+
+$("billModal").addEventListener("click", (e) => {
+  if (e.target === $("billModal")) closeBill();
+});
+$("billClose").addEventListener("click", closeBill);
+$("billOk").addEventListener("click", closeBill);
+document.addEventListener("keydown", (e) => e.key === "Escape" && closeBill());
 
 const listen = (col, uid, render) =>
   onSnapshot(
@@ -198,10 +312,13 @@ onAuthStateChanged(auth, (user) => {
     return (location.href = `scan.html?c=${encodeURIComponent(pending)}`);
   }
 
+  loadRead();
+
   onSnapshot(doc(db, "users", user.uid), (snap) => {
     state.me = snap.exists() ? snap.data() : null;
     if (state.me?.role === "admin") return (location.href = "../admin/admin.html");
     setAvatar(state.me?.photo || "");
+    renderBills();
   });
 
   onSnapshot(collection(db, "rooms"), (snap) => {
@@ -214,7 +331,13 @@ onAuthStateChanged(auth, (user) => {
     renderRooms();
   }, console.error);
 
-  listen("repairs", user.uid, renderRepairs);
-  listen("bills", user.uid, renderBills);
-  listen("notifications", user.uid, renderNotifs);
+  listen("repairRequests", user.uid, renderRepairs);
+  listen("bills", user.uid, (items) => {
+    state.bills = items;
+    renderBills();
+  });
+  listen("notifications", user.uid, (items) => {
+    state.notifs = items;
+    renderBills();
+  });
 });

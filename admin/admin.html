@@ -3,181 +3,428 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin</title>
+  <title>Admin | Boarding House Utility &amp; Rent Billing System</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../user/home.css" />
+
   <link rel="stylesheet" href="admin.css" />
 </head>
 <body>
+
+  <div class="gate" id="gate">
+    <div class="gate-card">
+      <div class="gate-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </div>
+      <h2 id="gateTitle">Checking access…</h2>
+      <p id="gateText">Please wait a moment.</p>
+      <div class="gate-actions" id="gateActions" hidden>
+        <a class="btn btn-primary" id="gateLogin" href="../index.html">Go to login</a>
+        <button class="btn btn-ghost" id="gateSignOut" type="button" hidden>Sign out</button>
+      </div>
+    </div>
+  </div>
+
   <div class="app">
-    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+
+    <aside class="sidebar" id="sidebar" aria-label="Admin navigation">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" />
+            <path d="M3 10.5 12 3l9 7.5" />
+            <path d="M5 9.5V21h14V9.5" />
+            <path d="M10 21v-6h4v6" />
           </svg>
         </div>
         <div class="brand-text">
           <span class="brand-title">Boarding House</span>
-          <span class="brand-sub">Admin Dashboard</span>
+          <span class="brand-sub">Admin Panel</span>
         </div>
       </div>
 
       <p class="nav-label">Menu</p>
+
       <nav class="nav">
-        <button class="nav-btn active" data-target="manage-rooms" data-title="Manage Rooms" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14" /><path d="M15 11h4a2 2 0 0 1 2 2v8" /><path d="M2 21h20" /><path d="M8 9h2M8 13h2M8 17h2" /></svg></span>
+        <button class="nav-btn active" data-target="manage-rooms" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 21V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14" />
+              <path d="M15 11h4a2 2 0 0 1 2 2v8" />
+              <path d="M2 21h20" />
+              <path d="M8 9h2M8 13h2M8 17h2" />
+            </svg>
+          </span>
           <span class="nav-text">Manage Rooms</span>
-          <span class="count" id="countRes" hidden></span>
+          <span class="nav-count" id="countRooms" hidden>0</span>
         </button>
-        <button class="nav-btn" data-target="reservations" data-title="Reservations" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M16 3v4M8 3v4M4 11h16" /></svg></span>
-          <span class="nav-text">Reservations</span>
-        </button>
-        <button class="nav-btn" data-target="repair-request" data-title="Repair Request" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" /></svg></span>
+
+        <button class="nav-btn" data-target="repair-request" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
+            </svg>
+          </span>
           <span class="nav-text">Repair Request</span>
-          <span class="count" id="countRep" hidden></span>
+          <span class="nav-count" id="countRepairs" hidden>0</span>
         </button>
-        <button class="nav-btn" data-target="user-bills" data-title="User Bills" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg></span>
+
+        <button class="nav-btn" data-target="request-history" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          </span>
+          <span class="nav-text">Request History</span>
+        </button>
+
+        <button class="nav-btn" data-target="user-bills" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" />
+              <path d="M9 8h6M9 12h6" />
+            </svg>
+          </span>
           <span class="nav-text">User Bills</span>
         </button>
-        <button class="nav-btn" data-target="gate-log" data-title="Gate Log" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" /><path d="M10 17l5-5-5-5" /><path d="M15 12H3" /></svg></span>
-          <span class="nav-text">Gate Log</span>
-          <span class="count" id="countInside" hidden></span>
+
+        <button class="nav-btn" data-target="payment-history" type="button">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <path d="M2 10h20" />
+            </svg>
+          </span>
+          <span class="nav-text">Payment History</span>
         </button>
-        <a class="nav-btn" href="gate.html">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" /></svg></span>
-          <span class="nav-text">Gate QR</span>
+
+        <a class="nav-btn" href="../logs.html">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" />
+              <path d="M10 17l5-5-5-5" />
+              <path d="M15 12H3" />
+            </svg>
+          </span>
+          <span class="nav-text">Gate Logs</span>
         </a>
       </nav>
 
       <div class="sidebar-footer">
-        <button class="logout-btn" id="logoutBtn" type="button">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>
-          Log out
-        </button>
+        <div class="help-card">
+          <span class="help-title">Admin access</span>
+          <span class="help-text" id="sidebarEmail">Signed in</span>
+        </div>
       </div>
     </aside>
 
     <div class="overlay" id="overlay"></div>
 
     <div class="main">
+
       <header class="topbar">
         <div class="topbar-left">
           <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h10" />
+            </svg>
           </button>
           <div class="page-heading">
-           
-            <h1 id="pageTitle">Admin Dashboard</h1>
+            <span class="crumb">Admin</span>
+            <h1 id="pageTitle">Manage Rooms</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="profile-wrap">
+            <button class="profile-link" id="profileBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Account">
+              <img id="profileImg" class="profile-img" alt="Admin profile picture" />
+            </button>
+            <div class="profile-menu" id="profileMenu" hidden>
+              <div class="pm-head">
+                <strong>Administrator</strong>
+                <span id="adminEmail">—</span>
+              </div>
+              <button class="pm-item" id="signOutBtn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                Sign out
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       <main class="content">
+
         <section class="view active" id="manage-rooms">
-
-          <form class="card" id="roomForm">
-            <h3 class="card-title">Add room</h3>
-            <div class="form-grid">
-              <label class="field"><span>Room name</span><input id="roomName" type="text" placeholder="e.g. Room 101" required maxlength="40" /></label>
-              <label class="field"><span>Floor</span>
-                <select id="roomFloor"><option value="1">1st floor</option><option value="2">2nd floor</option></select>
-              </label>
-              <label class="field"><span>Bed type</span>
-                <select id="roomBed"><option value="single">Single bed</option><option value="double">Double deck</option></select>
-              </label>
-              <label class="field" id="deckField" hidden><span>Double decks in room</span><input id="roomDecks" type="number" min="1" max="10" value="1" /></label>
+          <div class="view-head view-head-row">
+            <div>
+              <h2>Manage Rooms</h2>
+              <p>Add or remove rooms, set their status and handle reservations.</p>
             </div>
-            <button class="btn primary" type="submit">Add room</button>
-          </form>
-
-          <div class="filters" id="floorFilter">
-            <button class="chip active" data-floor="all" type="button">All floors</button>
-            <button class="chip" data-floor="1" type="button">1st floor</button>
-            <button class="chip" data-floor="2" type="button">2nd floor</button>
+            <button class="btn btn-primary" id="addRoomBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              Add Room
+            </button>
           </div>
+
+          <div class="stats" id="roomStats"></div>
+
+          <div class="panel" id="reservationPanel">
+            <div class="panel-head">
+              <h3>Reservation Requests</h3>
+              <span class="pill" id="reservationCount">0</span>
+            </div>
+            <div id="reservationList"></div>
+          </div>
+
+          <div class="toolbar">
+            <h3>All Rooms</h3>
+            <div class="chips" id="floorFilter">
+              <button class="chip active" data-floor="all" type="button">All</button>
+              <button class="chip" data-floor="1" type="button">1st Floor</button>
+              <button class="chip" data-floor="2" type="button">2nd Floor</button>
+            </div>
+          </div>
+
           <div class="room-grid" id="roomGrid"></div>
         </section>
 
-        <section class="view" id="reservations">
-          <div class="list" id="resList"></div>
-        </section>
-
         <section class="view" id="repair-request">
-          <div class="list" id="repList"></div>
+          <div class="view-head">
+            <h2>Repair Request</h2>
+            <p>Confirm or reject repair requests sent by tenants. Handled requests move to Request History.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Pending Requests</h3>
+              <span class="pill" id="repairCount">0</span>
+            </div>
+            <div id="repairList"></div>
+          </div>
         </section>
 
-
-        <section class="view" id="gate-log">
-          <div id="glMain">
-            <div class="gl-head">
-              <div class="gl-stats">
-                <span class="badge confirmed" id="glInside">0 inside now</span>
-                <span class="badge" id="glToday">0 timed in today</span>
-              </div>
-              <label class="field gl-search"><input id="glSearch" type="search" placeholder="Search tenant name" aria-label="Search tenant" autocomplete="off" /></label>
-            </div>
-            <div class="filters" id="glFilter">
-              <button class="chip active" data-filter="all" type="button">All</button>
-              <button class="chip" data-filter="inside" type="button">Inside now</button>
-              <button class="chip" data-filter="out" type="button">Timed out</button>
-              <button class="chip" data-filter="today" type="button">Today</button>
-            </div>
-            <p class="gl-hint">Click a tenant to open their time monitoring.</p>
-            <div class="gl-table" id="glList"></div>
+        <section class="view" id="request-history">
+          <div class="view-head">
+            <h2>Request History</h2>
+            <p>Repair requests you have already confirmed or rejected.</p>
           </div>
-
-          <div id="glDetail" hidden>
-            <button class="btn sm gl-back" id="glBack" type="button">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-              Back to Gate Log
-            </button>
-            <div class="tm-head" id="tmHead"></div>
-            <div class="tm-stats" id="tmStats"></div>
-            <div class="gl-table" id="tmList"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Handled Requests</h3>
+              <span class="pill" id="historyCount">0</span>
+            </div>
+            <div id="historyList"></div>
           </div>
         </section>
 
         <section class="view" id="user-bills">
-          <form class="card" id="billForm">
-            <div class="form-grid">
-              <label class="field"><span>Tenant</span><select id="billUser" required><option value="">Select a tenant</option></select></label>
-              <label class="field"><span>Bill type</span>
-                <select id="billType"><option>Rent</option><option>Water</option><option>Electricity</option><option>Other</option></select>
-              </label>
-              <label class="field"><span>Amount (PHP)</span><input id="billAmount" type="number" min="0" step="0.01" required /></label>
-              <div class="field cal-field"><span>Due date</span>
-                <button class="date-btn" id="dueBtn" type="button" aria-haspopup="dialog" aria-expanded="false">Select due date</button>
-                <div class="calendar" id="dueCal" role="dialog" aria-label="Choose due date" hidden></div>
-              </div>
-            </div>
-            <label class="field full"><span>Note (optional)</span><textarea id="billNote" rows="3" maxlength="300"></textarea></label>
-            <button class="btn primary" type="submit">Send bill</button>
-          </form>
+          <div class="view-head">
+            <h2>User Bills</h2>
+            <p>Create a bill and send a notification to a specific tenant.</p>
+          </div>
 
-          <h3 class="section-title">Sent bills</h3>
-          <div class="list" id="billList"></div>
+          <div class="bill-layout">
+            <form class="panel form-panel" id="billForm" novalidate>
+              <div class="panel-head"><h3>Send a Bill</h3></div>
+
+              <div class="field">
+                <label for="billUser">Tenant</label>
+                <select id="billUser" required></select>
+              </div>
+
+              <div class="field">
+                <label for="billRoom">Room <span class="optional">(optional)</span></label>
+                <input id="billRoom" list="roomList" placeholder="e.g. Room 101" maxlength="30" autocomplete="off" />
+                <datalist id="roomList"></datalist>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="billRent">Rent (₱)</label>
+                  <input id="billRent" type="number" min="0" step="0.01" placeholder="0.00" />
+                </div>
+                <div class="field">
+                  <label for="billWater">Water (₱)</label>
+                  <input id="billWater" type="number" min="0" step="0.01" placeholder="0.00" />
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="billElectric">Electricity (₱)</label>
+                  <input id="billElectric" type="number" min="0" step="0.01" placeholder="0.00" />
+                </div>
+                <div class="field">
+                  <label for="billOther">Other (₱)</label>
+                  <input id="billOther" type="number" min="0" step="0.01" placeholder="0.00" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="billDue">Due date</label>
+                <input id="billDue" type="date" />
+              </div>
+
+              <div class="field">
+                <label for="billNote">Note <span class="optional">(optional)</span></label>
+                <textarea id="billNote" rows="2" maxlength="200" placeholder="Anything the tenant should know"></textarea>
+              </div>
+
+              <div class="field">
+                <div class="label-row">
+                  <label for="billMessage">Message to tenant <span class="optional">(optional)</span></label>
+                  <div class="ai-tools">
+                    <select id="billLang" aria-label="Message language">
+                      <option value="English">English</option>
+                      <option value="Tagalog">Tagalog</option>
+                    </select>
+                    <button class="btn btn-ai btn-sm" type="button" id="billDraft">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
+                      Draft with AI
+                    </button>
+                  </div>
+                </div>
+                <textarea id="billMessage" rows="4" maxlength="500" placeholder="Leave empty to send the standard notification, or draft one with AI and edit it."></textarea>
+              </div>
+
+              <div class="total-row">
+                <span>Total amount</span>
+                <strong id="billTotal">₱0.00</strong>
+              </div>
+
+              <button class="btn btn-primary btn-block" type="submit" id="billSubmit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
+                Send Bill &amp; Notify
+              </button>
+            </form>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Sent Bills</h3>
+                <span class="pill" id="billCount">0</span>
+              </div>
+              <div id="billList"></div>
+            </div>
+          </div>
         </section>
+
+        <section class="view" id="payment-history">
+          <div class="view-head">
+            <h2>Payment History</h2>
+            <p>All payments received from tenants.</p>
+          </div>
+          <div class="stats stats-2" id="paymentStats"></div>
+          <div class="panel" id="paymentWrap"></div>
+        </section>
+
       </main>
     </div>
   </div>
-  <div class="modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" hidden>
-    <div class="modal-card">
-      <h3 id="confirmTitle"></h3>
-      <p id="confirmText"></p>
-      <div class="modal-actions">
-        <button class="btn" id="confirmNo" type="button">Cancel</button>
-        <button class="btn ok" id="confirmYes" type="button">Confirm</button>
+
+  <div class="modal" id="roomModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <form class="modal-card" id="roomForm" novalidate>
+      <div class="modal-head">
+        <div>
+          <h3>Add Room</h3>
+          <p>Set up a new room for your boarding house.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="field">
+        <label for="roomName">Room name</label>
+        <input id="roomName" maxlength="30" placeholder="e.g. Room 101" autocomplete="off" />
+      </div>
+
+      <div class="field">
+        <label>Floor</label>
+        <div class="seg">
+          <label class="seg-opt"><input type="radio" name="floor" value="1" checked /><span>1st Floor</span></label>
+          <label class="seg-opt"><input type="radio" name="floor" value="2" /><span>2nd Floor</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Bed type</label>
+        <div class="option-grid">
+          <label class="option-card">
+            <input type="radio" name="bedType" value="single" checked />
+            <span class="option-body">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7"/><path d="M3 15h18"/><path d="M3 18v2M21 18v2"/><path d="M7 9V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/></svg>
+              <strong>Single bed</strong>
+              <small>1 person</small>
+            </span>
+          </label>
+          <label class="option-card">
+            <input type="radio" name="bedType" value="double" />
+            <span class="option-body">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v18M20 3v18"/><path d="M4 8h16M4 16h16"/><path d="M4 11h16M4 19h16"/></svg>
+              <strong>Double deck</strong>
+              <small>2 persons per deck</small>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="field" id="deckField" hidden>
+        <label for="deckCount">Number of double decks in this room</label>
+        <div class="stepper">
+          <button type="button" data-step="-1" aria-label="Fewer">−</button>
+          <input id="deckCount" type="number" min="1" max="10" value="1" />
+          <button type="button" data-step="1" aria-label="More">+</button>
+        </div>
+      </div>
+
+      <p class="capacity-hint" id="capacityHint">Capacity: 1 person</p>
+      <p class="form-error" id="roomError" hidden></p>
+
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="roomSubmit">Add Room</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="tenantModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card" role="dialog" aria-labelledby="tenantTitle">
+      <div class="modal-head">
+        <div>
+          <h3 id="tenantTitle">Room</h3>
+          <p id="tenantSub"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="tenantList"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Close</button>
       </div>
     </div>
   </div>
-  <div class="toast" id="toast" role="status"></div>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card modal-sm" role="alertdialog" aria-labelledby="confirmTitle">
+      <h3 id="confirmTitle">Are you sure?</h3>
+      <p class="confirm-text" id="confirmText"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
   <script type="module" src="admin.js"></script>
 </body>
 </html>

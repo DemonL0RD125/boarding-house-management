@@ -3,10 +3,28 @@ import {
   onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { createLockout } from "../lockout.js";
 
 const HOME = "home.html";
 const $ = (id) => document.getElementById(id);
 let busy = false;
+
+const lock = createLockout({
+  key: "loginLock:user",
+  box: $("lockBox"),
+  timer: $("lockTimer"),
+  onLock: () => {
+    $("msg").hidden = true;
+    $("password").disabled = true;
+    $("loginBtn").disabled = true;
+  },
+  onUnlock: () => {
+    $("password").disabled = false;
+    $("loginBtn").disabled = false;
+  }
+});
+
+const WRONG = ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "admin"];
 
 const say = (text, ok = false) => {
   const box = $("msg");
@@ -39,6 +57,7 @@ document.querySelectorAll("[data-toggle]").forEach((b) =>
 
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (lock.isLocked()) return;
   $("msg").hidden = true;
   const email = $("email").value.trim();
   const password = $("password").value;
@@ -51,11 +70,18 @@ $("loginForm").addEventListener("submit", async (e) => {
       await signOut(auth);
       throw { code: "admin" };
     }
+    lock.reset();
     location.href = HOME;
   } catch (err) {
-    say(err.code === "admin" ? "This is an admin account. Use the admin login page." : errors[err.code] || "Could not log in. Try again.");
+    const text = err.code === "admin" ? "This is an admin account. Use the admin login page." : errors[err.code] || "Could not log in. Try again.";
+    if (WRONG.includes(err.code)) {
+      const left = lock.fail();
+      if (left > 0) say(`${text} ${left} attempt${left === 1 ? "" : "s"} left.`);
+    } else {
+      say(text);
+    }
     busy = false;
-    $("loginBtn").disabled = false;
+    $("loginBtn").disabled = lock.isLocked();
   }
 });
 

@@ -1,605 +1,1035 @@
 import { auth, db } from "../firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  collection, addDoc, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp
+  collection, doc, getDoc, addDoc, updateDoc, deleteDoc,
+  onSnapshot, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { triageRepair, draftBillMessage, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
 
 const LOGIN_PAGE = "login.html";
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MAX_FLOOR = 2;
+const MAX_DECKS = 10;
 
-const state = { rooms: [], reservations: [], repairs: [], bills: [], logs: [], users: [], floor: "all", due: "" };
-const STATUS = { available: "Available", occupied: "Occupied", reserved: "Reserved", maintenance: "Under Maintenance" };
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-const toast = (msg, error = false) => {
-  const t = $("toast");
-  t.textContent = msg;
-  t.className = "toast show" + (error ? " error" : "");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove("show"), 2800);
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const peso = (n) =>
+  "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const toMs = (ts) => {
+  if (!ts) return Date.now();
+  if (typeof ts.toMillis === "function") return ts.toMillis();
+  if (ts.seconds) return ts.seconds * 1000;
+  const t = new Date(ts).getTime();
+  return Number.isNaN(t) ? 0 : t;
+};
+const fmtDate = (ts) =>
+  ts ? new Date(toMs(ts)).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "Just now";
+const fmtDay = (iso) => {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("en-PH", { dateStyle: "medium" });
+};
+const cap1 = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+const initials = (name) => {
+  const p = String(name || "").trim().split(/\s+/).filter(Boolean);
+  return ((p[0]?.[0] || "?") + (p[1]?.[0] || "")).toUpperCase();
+};
+const displayName = (u) => u.name || u.fullName || u.fullname || u.displayName || u.username || u.email || u.id;
+const floorName = (n) => ({ 1: "1st Floor", 2: "2nd Floor" }[n] || `Floor ${n}`);
+const isPending = (x) => !x.status || x.status === "pending";
+
+const svg = (paths) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const ICON = {
+  floor: svg('<path d="M3 21V9l9-6 9 6v12"/><path d="M3 15h18"/>'),
+  bed: svg('<path d="M3 18v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7"/><path d="M3 15h18"/><path d="M3 18v2M21 18v2"/>'),
+  deck: svg('<path d="M4 3v18M20 3v18"/><path d="M4 8h16M4 12h16M4 17h16"/>'),
+  people: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.3c1.8.8 3 2.6 3 4.7"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'),
+  inbox: svg('<path d="M3 13h5l1 3h6l1-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>'),
+  room: svg('<path d="M3 21V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14"/><path d="M15 11h4a2 2 0 0 1 2 2v8"/><path d="M2 21h20"/>'),
+  card: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'),
+  spark: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>'),
 };
 
-const run = async (fn, okMsg) => {
-  try {
-    await fn();
-    if (okMsg) toast(okMsg);
-  } catch (e) {
-    console.error(e);
-    toast("Something went wrong. Check your connection and permissions.", true);
-  }
-};
-
-const fmtDate = (ts) => (ts && ts.toDate ? ts.toDate().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "");
-const byNewest = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
-const capacity = (r) => (r.bedType === "double" ? r.decks * 2 : 1);
-const userName = (u) =>
-  u.fullName ||
-  [u.firstName, u.middleName, u.lastName].filter(Boolean).join(" ") ||
-  u.name || u.displayName || u.email || u.id;
-
-const statusLabel = (r) => {
-  if (r.status === "occupied" && r.bedType === "double") return `Occupied ${r.occupants || 0}/${capacity(r)}`;
-  return STATUS[r.status] || "Available";
-};
-
-const money = (n) => "PHP " + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
-const tenantLine = (r) =>
-  r.tenants && r.tenants.length
-    ? `<div class="room-tenants"><strong>${r.tenants.length > 1 ? "Tenants" : "Tenant"}:</strong> ${r.tenants.map((t) => esc(t.name)).join(", ")}</div>`
-    : "";
-
-const empty = (msg) => `<div class="empty-card"><h3>${msg}</h3></div>`;
-
-const renderRooms = () => {
-  const rooms = state.rooms
-    .filter((r) => state.floor === "all" || String(r.floor) === state.floor)
-    .sort((a, b) => a.floor - b.floor || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
-  $("roomGrid").innerHTML = rooms.length
-    ? rooms.map((r) => {
-        const double = r.bedType === "double";
-        const buttons = Object.keys(STATUS).map((k) => `<button class="status-btn${r.status === k ? " on" : ""}" data-action="status" data-id="${r.id}" data-value="${k}" type="button">${STATUS[k]}</button>`).join("");
-        const occ = double
-          ? `<div class="occ-row"><span>Occupants</span><div class="stepper"><button class="step" data-action="occ" data-id="${r.id}" data-value="-1" type="button" aria-label="Remove occupant">&minus;</button><span>${r.occupants || 0}/${capacity(r)}</span><button class="step" data-action="occ" data-id="${r.id}" data-value="1" type="button" aria-label="Add occupant">+</button></div></div>`
-          : "";
-        return `<article class="room-card">
-          <div class="room-top">
-            <div><div class="room-name">${esc(r.name)}</div><div class="room-meta">${r.floor === 1 ? "1st" : "2nd"} floor &bull; ${double ? `Double deck &times; ${r.decks} (${capacity(r)} beds)` : "Single bed"}</div></div>
-            <span class="badge ${r.status}">${statusLabel(r)}</span>
-          </div>
-          ${tenantLine(r)}
-          <div class="status-row">${buttons}</div>
-          ${occ}
-          <div class="room-foot"><button class="btn danger sm" data-action="remove" data-id="${r.id}" type="button">Remove room</button></div>
-        </article>`;
-      }).join("")
-    : `<div class="empty-card" style="grid-column:1/-1"><h3>No rooms yet</h3><p>Use the form above to add your first room.</p></div>`;
-};
-
-const renderReservations = () => {
-  const list = state.reservations.filter((r) => r.status === "pending").sort(byNewest);
-  $("countRes").hidden = !list.length;
-  $("countRes").textContent = list.length;
-  $("resList").innerHTML = list.length
-    ? list.map((r) => `<div class="item">
-        <div class="item-main"><div class="item-title">${esc(r.userName || "Tenant")} &rarr; ${esc(r.roomName || "Room")}</div>
-        <div class="item-sub">${esc(r.note || "Reservation request")}</div><div class="item-time">${fmtDate(r.createdAt)}</div></div>
-        <div class="item-actions"><button class="btn ok sm" data-action="res-confirm" data-id="${r.id}" type="button">Confirm</button><button class="btn danger sm" data-action="res-reject" data-id="${r.id}" type="button">Reject</button></div>
-      </div>`).join("")
-    : empty("No pending reservations");
-};
-
-const renderRepairs = () => {
-  const pending = state.repairs.filter((r) => r.status === "pending").sort(byNewest);
-  $("countRep").hidden = !pending.length;
-  $("countRep").textContent = pending.length;
-  $("repList").innerHTML = pending.length
-    ? pending.map((r) => `<div class="item">
-        <div class="item-main"><div class="item-title">${esc(r.title || r.issue || "Repair request")}</div>
-        <div class="item-sub">${esc(r.userName || "Tenant")}${r.roomName ? " &bull; " + esc(r.roomName) : ""}</div>
-        <div class="item-sub">${esc(r.description || "")}</div><div class="item-time">${fmtDate(r.createdAt)}</div></div>
-        <div class="item-actions"><button class="icon-btn ok" data-action="rep-confirm" data-id="${r.id}" type="button" aria-label="Confirm request" title="Confirm"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button><button class="icon-btn no" data-action="rep-reject" data-id="${r.id}" type="button" aria-label="Reject request" title="Reject"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
-      </div>`).join("")
-    : empty("No pending repair requests");
-};
-
-const renderBills = () => {
-  const list = [...state.bills].sort(byNewest);
-  $("billList").innerHTML = list.length
-    ? list.map((b) => {
-        const paid = b.status === "paid";
-        return `<div class="item">
-          <div class="item-main"><div class="item-title">${esc(b.userName || "Tenant")} &bull; ${esc(b.type)} bill</div>
-          <div class="item-sub">Due ${esc(b.dueDate)}${b.note ? " &bull; " + esc(b.note) : ""}</div>
-          <div class="item-time">${paid ? "Paid " + fmtDate(b.paidAt) : "Sent " + fmtDate(b.createdAt)}</div></div>
-          <div class="item-end"><span class="amount">${money(b.amount)}</span>
-          ${paid ? `<span class="badge paid">Paid</span>` : `<div class="item-actions"><span class="badge unpaid">Unpaid</span><button class="btn ok sm" data-action="bill-paid" data-id="${b.id}" type="button">Paid</button></div>`}</div>
-        </div>`;
-      }).join("")
-    : empty("No bills sent yet");
-};
-
-const ageOf = (u) => {
-  if (!u.birthDate) return u.age ?? "";
-  const b = new Date(u.birthDate + "T00:00:00");
-  const t = new Date();
-  let a = t.getFullYear() - b.getFullYear();
-  if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
-  return a;
-};
-
-const gl = { filter: "all", q: "", uid: "" };
-
-const initials = (s) => String(s || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-
-const stayLabel = (from, to) => {
-  const mins = Math.max(0, Math.round((to - from) / 60000));
-  const h = Math.floor(mins / 60);
-  return h ? `${h}h ${mins % 60}m` : `${mins}m`;
-};
-
-const timeOf = (ts) => (ts?.toDate ? ts.toDate().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "-");
-const dayOf = (ts) => (ts?.toDate ? ts.toDate().toLocaleDateString("en-PH", { dateStyle: "medium" }) : "-");
-
-const resetGateLogPane = () => {
-  gl.uid = "";
-  $("glMain").hidden = false;
-  $("glDetail").hidden = true;
-};
-
-const renderTenant = () => {
-  if (!gl.uid) return;
-  const u = state.users.find((x) => x.id === gl.uid);
-  const name = u ? userName(u) : "Unknown tenant";
-  const mine = state.logs.filter((l) => l.userId === gl.uid).sort((a, b) => (b.timeIn?.seconds || 0) - (a.timeIn?.seconds || 0));
-  const inside = mine.length > 0 && !mine[0].timeOut;
-  const done = mine.filter((l) => l.timeOut?.toDate && l.timeIn?.toDate);
-  const avg = done.length ? done.reduce((sum, l) => sum + (l.timeOut.toDate() - l.timeIn.toDate()), 0) / done.length : 0;
-  const lastOut = mine.filter((l) => l.timeOut).sort((a, b) => (b.timeOut.seconds || 0) - (a.timeOut.seconds || 0))[0];
-
-  $("tmHead").innerHTML = `<span class="gl-avatar tm-avatar" aria-hidden="true">${esc(initials(name))}</span>
-    <div class="tm-id"><div class="tm-name">${esc(name)}</div>
-    <div class="gl-sub">Age ${esc(u ? ageOf(u) || "-" : "-")} &bull; ${esc(u?.mobile || "No contact number")}</div></div>
-    <span class="badge ${inside ? "confirmed" : "rejected"}">${inside ? "Inside now" : "Out"}</span>`;
-
-  const stats = [
-    ["Status", inside ? "Inside" : "Out"],
-    ["Total visits", mine.length],
-    ["Last time in", fmtDate(mine[0]?.timeIn) || "-"],
-    ["Last time out", lastOut ? fmtDate(lastOut.timeOut) : "-"],
-    ["Average stay", done.length ? stayLabel(0, avg) : "-"]
-  ];
-  $("tmStats").innerHTML = stats.map(([label, value]) => `<div class="tm-stat"><span>${label}</span><strong>${esc(value)}</strong></div>`).join("");
-
-  $("tmList").innerHTML = mine.length
-    ? `<div class="gl-row gl-headrow" aria-hidden="true"><span>Date</span><span>Time in</span><span>Time out</span><span>Stayed</span><span>Status</span></div>` +
-      mine.slice(0, 300).map((l) => {
-        const tin = l.timeIn?.toDate ? l.timeIn.toDate() : null;
-        const tout = l.timeOut?.toDate ? l.timeOut.toDate() : null;
-        const out = !!l.timeOut;
-        const outText = !out ? "Still inside" : tin && tin.toDateString() === tout?.toDateString() ? timeOf(l.timeOut) : `${dayOf(l.timeOut)}, ${timeOf(l.timeOut)}`;
-        return `<div class="gl-row">
-          <div class="gl-cell gl-date" data-label="Date">${dayOf(l.timeIn)}</div>
-          <div class="gl-cell" data-label="Time in">${timeOf(l.timeIn)}</div>
-          <div class="gl-cell" data-label="Time out">${outText}</div>
-          <div class="gl-cell" data-label="Stayed">${out && tin && tout ? stayLabel(tin, tout) : "-"}</div>
-          <span class="badge ${out ? "rejected" : "confirmed"}">${out ? "Out" : "Inside"}</span>
-        </div>`;
-      }).join("")
-    : empty("No time in or out records for this tenant");
-};
-
-const openTenant = (uid) => {
-  gl.uid = uid;
-  $("glMain").hidden = true;
-  $("glDetail").hidden = false;
-  $("pageTitle").textContent = "Time Monitoring";
-  renderTenant();
-  window.scrollTo({ top: 0 });
-};
-
-const closeTenant = () => {
-  resetGateLogPane();
-  $("pageTitle").textContent = "Gate Log";
-  renderGateLog();
-};
-
-const renderGateLog = () => {
-  renderTenant();
-  const people = new Map(state.users.map((u) => [u.id, u]));
-  const nameOf = (l) => (people.has(l.userId) ? userName(people.get(l.userId)) : "Unknown tenant");
-  const logs = [...state.logs].sort((a, b) => (b.timeIn?.seconds || 0) - (a.timeIn?.seconds || 0));
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  const isToday = (l) => l.timeIn?.toDate && l.timeIn.toDate() >= midnight;
-  const inside = logs.filter((l) => !l.timeOut).length;
-  const today = logs.filter(isToday).length;
-
-  $("glInside").textContent = `${inside} inside now`;
-  $("glToday").textContent = `${today} timed in today`;
-  $("countInside").hidden = !inside;
-  $("countInside").textContent = inside;
-
-  const q = gl.q.trim().toLowerCase();
-  const rows = logs.filter((l) => {
-    if (gl.filter === "inside" && l.timeOut) return false;
-    if (gl.filter === "out" && !l.timeOut) return false;
-    if (gl.filter === "today" && !isToday(l)) return false;
-    return !q || nameOf(l).toLowerCase().includes(q);
-  });
-
-  if (!rows.length) {
-    $("glList").innerHTML = empty(logs.length ? "No matching records" : "No gate activity yet");
-    return;
-  }
-
-  $("glList").innerHTML =
-    `<div class="gl-row gl-headrow" aria-hidden="true"><span>Tenant</span><span>Time in</span><span>Time out</span><span>Stayed</span><span>Status</span></div>` +
-    rows.slice(0, 300).map((l) => {
-      const u = people.get(l.userId);
-      const out = !!l.timeOut;
-      const stay = out && l.timeIn?.toDate ? stayLabel(l.timeIn.toDate(), l.timeOut.toDate()) : "-";
-      return `<div class="gl-row" data-uid="${esc(l.userId)}" role="button" tabindex="0" title="Open time monitoring">
-        <div class="gl-who"><span class="gl-avatar" aria-hidden="true">${esc(initials(nameOf(l)))}</span>
-          <div class="gl-id"><div class="gl-name">${esc(nameOf(l))}</div><div class="gl-sub">${esc(u?.mobile || "No contact number")}</div></div></div>
-        <div class="gl-cell" data-label="Time in">${fmtDate(l.timeIn) || "-"}</div>
-        <div class="gl-cell" data-label="Time out">${out ? fmtDate(l.timeOut) : "Still inside"}</div>
-        <div class="gl-cell" data-label="Stayed">${stay}</div>
-        <span class="badge ${out ? "rejected" : "confirmed"}">${out ? "Out" : "Inside"}</span>
-      </div>`;
-    }).join("");
-};
-
-const renderUsers = () => {
-  const keep = $("billUser").value;
-  $("billUser").innerHTML = `<option value="">Select a tenant</option>` + state.users
-    .filter((u) => u.role !== "admin")
-    .sort((a, b) => userName(a).localeCompare(userName(b)))
-    .map((u) => `<option value="${esc(u.id)}">${esc(userName(u))}</option>`).join("");
-  $("billUser").value = keep;
-};
-
-const releaseRoom = (roomId, uids) =>
-  Promise.all(
-    state.reservations
-      .filter((r) => r.roomId === roomId && r.status === "confirmed" && (!uids || uids.includes(r.userId)))
-      .map((r) => updateDoc(doc(db, "reservations", r.id), { status: "ended", endedAt: serverTimestamp() }))
+const DEFAULT_AVATAR =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#eef0ff"/><circle cx="32" cy="25" r="11" fill="#818cf8"/><path d="M10 60c2-13 12-20 22-20s20 7 22 20z" fill="#818cf8"/></svg>`
   );
 
-const setStatus = async (room, status) => {
-  const data = { status };
-  if (status === "occupied") data.occupants = room.occupants > 0 ? room.occupants : 1;
-  if (status === "available") {
-    data.occupants = 0;
-    data.tenants = [];
+function toast(message, type = "info") {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  $("#toasts").append(el);
+  requestAnimationFrame(() => el.classList.add("show"));
+  setTimeout(() => {
+    el.classList.remove("show");
+    setTimeout(() => el.remove(), 300);
+  }, 3800);
+}
+
+function fail(err) {
+  console.error(err);
+  toast(
+    err?.code === "permission-denied"
+      ? "Permission denied. Check your Firestore rules and that this account has role: admin."
+      : err?.message || "Something went wrong. Try again.",
+    "error"
+  );
+}
+
+async function run(btn, fn) {
+  if (btn) btn.disabled = true;
+  try {
+    await fn();
+  } catch (err) {
+    fail(err);
+  } finally {
+    if (btn && btn.isConnected) btn.disabled = false;
   }
-  await updateDoc(doc(db, "rooms", room.id), data);
-  if (status === "available") await releaseRoom(room.id);
-};
+}
 
-const setOccupants = async (room, delta) => {
-  const n = Math.max(0, Math.min(capacity(room), (room.occupants || 0) + delta));
-  const tenants = room.tenants || [];
-  const data = { occupants: n, status: n > 0 ? "occupied" : "available" };
-  const removed = tenants.slice(n);
-  if (removed.length) data.tenants = tenants.slice(0, n);
-  await updateDoc(doc(db, "rooms", room.id), data);
-  if (removed.length) await releaseRoom(room.id, removed.map((t) => t.uid));
-  if (n === 0) await releaseRoom(room.id);
-};
+let confirmResolve = null;
+function settleConfirm(value) {
+  if (!confirmResolve) return;
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  resolve(value);
+}
+function openModal(modal) {
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+}
+function closeModal(modal) {
+  modal.hidden = true;
+  if (modal.id === "confirmModal") settleConfirm(false);
+  if (!$$(".modal:not([hidden])").length) document.body.classList.remove("modal-open");
+}
+function confirmDialog({ title, text, okLabel = "Confirm", danger = false }) {
+  $("#confirmTitle").textContent = title;
+  $("#confirmText").textContent = text;
+  const ok = $("#confirmOk");
+  ok.textContent = okLabel;
+  ok.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+  openModal($("#confirmModal"));
+  return new Promise((resolve) => (confirmResolve = resolve));
+}
+$("#confirmOk").addEventListener("click", () => {
+  settleConfirm(true);
+  closeModal($("#confirmModal"));
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-close]")) return;
+  const modal = e.target.closest(".modal");
+  if (modal) closeModal(modal);
+});
 
-const askConfirm = ({ title, text, label, tone }) =>
-  new Promise((resolve) => {
-    const modal = $("confirmModal");
-    const yes = $("confirmYes");
-    $("confirmTitle").textContent = title;
-    $("confirmText").textContent = text;
-    yes.textContent = label;
-    yes.className = `btn ${tone}`;
-    modal.hidden = false;
-    $("confirmNo").focus();
-    const finish = (result) => {
-      modal.hidden = true;
-      modal.removeEventListener("click", onClick);
-      document.removeEventListener("keydown", onKey);
-      resolve(result);
-    };
-    const onClick = (e) => {
-      if (e.target === modal || e.target.id === "confirmNo") finish(false);
-      if (e.target === yes) finish(true);
-    };
-    const onKey = (e) => e.key === "Escape" && finish(false);
-    modal.addEventListener("click", onClick);
-    document.addEventListener("keydown", onKey);
-  });
+const sidebar = $("#sidebar");
+const overlay = $("#overlay");
+const openSidebar = () => { sidebar.classList.add("open"); overlay.classList.add("show"); };
+function closeSidebar() { sidebar.classList.remove("open"); overlay.classList.remove("show"); }
+$("#menuToggle").addEventListener("click", openSidebar);
+overlay.addEventListener("click", closeSidebar);
 
-const decide = (col, id, status) => updateDoc(doc(db, col, id), { status, decidedAt: serverTimestamp() });
-
-const handleAction = (e) => {
-  const btn = e.target.closest("[data-action]");
-  if (!btn) return;
-  const { action, id, value } = btn.dataset;
-  const room = state.rooms.find((r) => r.id === id);
-  if (action === "status" && room) run(() => setStatus(room, value));
-  if (action === "occ" && room) run(() => setOccupants(room, Number(value)));
-  if (action === "remove" && room && confirm(`Remove ${room.name}? This cannot be undone.`)) run(() => deleteDoc(doc(db, "rooms", id)), "Room removed");
-  if (action === "res-confirm") {
-    const res = state.reservations.find((r) => r.id === id);
-    const target = state.rooms.find((r) => r.id === res?.roomId);
-    if (!target) return toast("That room no longer exists.", true);
-    const current = target.tenants || [];
-    const already = current.some((t) => t.uid === res.userId);
-    if (!already && (target.occupants || 0) >= capacity(target)) return toast("This room is already full.", true);
-    const person = { uid: res.userId, name: res.userName || "Tenant" };
-    const tenants = target.bedType === "double" ? [...current.filter((t) => t.uid !== res.userId), person] : [person];
-    const occupants = target.bedType === "double" ? (already ? target.occupants || tenants.length : Math.min(capacity(target), (target.occupants || 0) + 1)) : 1;
-    run(async () => {
-      await decide("reservations", id, "confirmed");
-      await updateDoc(doc(db, "rooms", target.id), { status: "occupied", occupants, tenants });
-    }, "Reservation confirmed");
-  }
-  if (action === "res-reject") run(() => decide("reservations", id, "rejected"), "Reservation rejected");
-  if (action === "bill-paid") {
-    const bill = state.bills.find((b) => b.id === id);
-    askConfirm({
-      title: "Mark this bill as paid?",
-      text: `${bill?.type || "Bill"} bill of ${money(bill?.amount)} from ${bill?.userName || "tenant"}. The tenant will see it as Paid.`,
-      label: "Yes, mark as paid",
-      tone: "ok"
-    }).then((ok) => ok && run(() => updateDoc(doc(db, "bills", id), { status: "paid", paidAt: serverTimestamp() }), "Bill marked as paid"));
-  }
-  if (action === "rep-confirm" || action === "rep-reject") {
-    const req = state.repairs.find((r) => r.id === id);
-    const yes = action === "rep-confirm";
-    askConfirm({
-      title: yes ? "Confirm this repair request?" : "Reject this repair request?",
-      text: `${req?.title || "Repair request"} from ${req?.userName || "tenant"}.`,
-      label: yes ? "Yes, confirm" : "Yes, reject",
-      tone: yes ? "ok" : "danger"
-    }).then((ok) => ok && run(() => decide("repairs", id, yes ? "confirmed" : "rejected"), yes ? "Request confirmed" : "Request rejected"));
-  }
-};
-
-const showView = (target, title) => {
-  resetGateLogPane();
-  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === target));
-  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.target === target));
-  $("pageTitle").textContent = title;
-  closeMenu();
-};
-
-const closeMenu = () => {
-  $("sidebar").classList.remove("open");
-  $("overlay").classList.remove("show");
-};
-
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const DOW = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-const initDueCalendar = () => {
-  const btn = $("dueBtn");
-  const cal = $("dueCal");
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const minY = now.getFullYear() - 1;
-  const maxY = now.getFullYear() + 5;
-  let view = { y: now.getFullYear(), m: now.getMonth() };
-  const pad = (n) => String(n).padStart(2, "0");
-  const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
-
-  const close = () => {
-    cal.hidden = true;
-    btn.setAttribute("aria-expanded", "false");
-  };
-
-  const render = () => {
-    const { y, m } = view;
-    const first = new Date(y, m, 1).getDay();
-    const days = new Date(y, m + 1, 0).getDate();
-    const years = [];
-    for (let i = minY; i <= maxY; i++) years.push(i);
-    let cells = DOW.map((d) => `<span class="cal-dow">${d}</span>`).join("") + "<span></span>".repeat(first);
-    for (let d = 1; d <= days; d++) {
-      const value = iso(y, m, d);
-      const cls = "cal-day" + (value === state.due ? " sel" : "") + (value === iso(now.getFullYear(), now.getMonth(), now.getDate()) ? " today" : "");
-      cells += `<button class="${cls}" data-day="${d}" type="button">${d}</button>`;
-    }
-    cal.innerHTML = `<div class="cal-head">
-      <button class="cal-nav" data-nav="-1" type="button" aria-label="Previous month"${y === minY && m === 0 ? " disabled" : ""}>&lsaquo;</button>
-      <select id="dueMonth" aria-label="Month">${MONTHS.map((n, i) => `<option value="${i}"${i === m ? " selected" : ""}>${n}</option>`).join("")}</select>
-      <select id="dueYear" aria-label="Year">${years.map((n) => `<option${n === y ? " selected" : ""}>${n}</option>`).join("")}</select>
-      <button class="cal-nav" data-nav="1" type="button" aria-label="Next month"${y === maxY && m === 11 ? " disabled" : ""}>&rsaquo;</button>
-    </div><div class="cal-grid">${cells}</div>`;
-  };
-
+function showSection(id) {
+  const btn = $(`.nav-btn[data-target="${id}"]`);
+  const view = document.getElementById(id);
+  if (!btn || !view) return;
+  $$(".nav-btn").forEach((b) => b.classList.remove("active"));
+  $$(".view").forEach((v) => v.classList.remove("active"));
+  btn.classList.add("active");
+  view.classList.add("active");
+  const title = $(".nav-text", btn).textContent;
+  $("#pageTitle").textContent = title;
+  document.title = `${title} | Admin | Boarding House Utility & Rent Billing System`;
+}
+$$(".nav-btn[data-target]").forEach((btn) =>
   btn.addEventListener("click", () => {
-    const open = cal.hidden;
-    if (open) {
-      if (state.due) {
-        const [y, m] = state.due.split("-").map(Number);
-        view = { y, m: m - 1 };
-      }
-      render();
+    showSection(btn.dataset.target);
+    history.replaceState(null, "", `#${btn.dataset.target}`);
+    closeSidebar();
+  })
+);
+if (location.hash) showSection(location.hash.slice(1));
+
+const profileMenu = $("#profileMenu");
+const profileBtn = $("#profileBtn");
+function closeProfileMenu() {
+  profileMenu.hidden = true;
+  profileBtn.setAttribute("aria-expanded", "false");
+}
+profileBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  profileMenu.hidden = !profileMenu.hidden;
+  profileBtn.setAttribute("aria-expanded", String(!profileMenu.hidden));
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".profile-wrap")) closeProfileMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  $$(".modal:not([hidden])").forEach(closeModal);
+  closeSidebar();
+  closeProfileMenu();
+});
+
+const profileImg = $("#profileImg");
+profileImg.src = DEFAULT_AVATAR;
+profileImg.addEventListener("error", () => { profileImg.src = DEFAULT_AVATAR; });
+
+async function doSignOut() {
+  try { await signOut(auth); } catch (err) { console.error(err); }
+  location.href = LOGIN_PAGE;
+}
+$("#signOutBtn").addEventListener("click", doSignOut);
+$("#gateSignOut").addEventListener("click", doSignOut);
+
+$("#gateLogin").href = LOGIN_PAGE;
+function showGate({ title, text, login = true, signOutBtn = false }) {
+  $("#gateTitle").textContent = title;
+  $("#gateText").textContent = text;
+  $("#gateLogin").hidden = !login;
+  $("#gateSignOut").hidden = !signOutBtn;
+  $("#gateActions").hidden = !(login || signOutBtn);
+  $("#gate").hidden = false;
+}
+const hideGate = () => { $("#gate").hidden = true; };
+
+const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], payments: [] };
+let floorFilter = "all";
+let adminEmail = "";
+let started = false;
+const failedListeners = new Set();
+
+function listen(name, key, onChange) {
+  onSnapshot(
+    collection(db, name),
+    (snap) => {
+      state[key] = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      onChange();
+    },
+    (err) => {
+      console.error(`[${name}]`, err);
+      if (failedListeners.has(name)) return;
+      failedListeners.add(name);
+      toast(
+        err.code === "permission-denied"
+          ? `Can't read "${name}": permission denied. Check your Firestore rules.`
+          : `Could not load ${name}: ${err.message}`,
+        "error"
+      );
     }
-    cal.hidden = !open;
-    btn.setAttribute("aria-expanded", String(open));
-  });
+  );
+}
 
-  cal.addEventListener("click", (e) => {
-    const nav = e.target.closest("[data-nav]");
-    const day = e.target.closest("[data-day]");
-    if (nav) {
-      view.m += Number(nav.dataset.nav);
-      if (view.m < 0) { view.m = 11; view.y--; }
-      if (view.m > 11) { view.m = 0; view.y++; }
-      render();
-    }
-    if (day) {
-      state.due = iso(view.y, view.m, Number(day.dataset.day));
-      btn.textContent = `${MONTHS[view.m]} ${day.dataset.day}, ${view.y}`;
-      btn.classList.add("filled");
-      close();
-      btn.focus();
-    }
+function queueNotification(batch, userId, title, message, type, extra = {}) {
+  if (!userId) return;
+  batch.set(doc(collection(db, "notifications")), {
+    userId, title, message, type, read: false, createdAt: serverTimestamp(), ...extra,
   });
+}
 
-  cal.addEventListener("change", (e) => {
-    if (e.target.id === "dueMonth") view.m = Number(e.target.value);
-    if (e.target.id === "dueYear") view.y = Number(e.target.value);
-    render();
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!cal.hidden && !e.target.closest(".cal-field")) close();
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !cal.hidden) {
-      close();
-      btn.focus();
-    }
-  });
-
-  return () => {
-    state.due = "";
-    btn.textContent = "Select due date";
-    btn.classList.remove("filled");
-    close();
-  };
+const STATUS = {
+  available: { badge: "Available", btn: "Available" },
+  occupied: { badge: "Occupied", btn: "Occupied" },
+  reserved: { badge: "Reserved", btn: "Reserved" },
+  maintenance: { badge: "Under Maintenance", btn: "Maintenance" },
 };
+const statusOf = (r) => (STATUS[r.status] ? r.status : "available");
+function makeLabel(status, occupants, capacity) {
+  if (status === "occupied") return capacity > 1 ? `Occupied ${occupants}/${capacity}` : "Occupied";
+  return STATUS[status].badge;
+}
 
-const bindUi = () => {
-  const resetDue = initDueCalendar();
-  document.querySelectorAll(".nav-btn[data-target]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.target, b.dataset.title)));
-  $("menuToggle").addEventListener("click", () => {
-    $("sidebar").classList.add("open");
-    $("overlay").classList.add("show");
-  });
-  $("overlay").addEventListener("click", closeMenu);
-  $("logoutBtn").addEventListener("click", () => signOut(auth).then(() => (location.href = LOGIN_PAGE)));
-  document.addEventListener("click", handleAction);
+const emptyRow = (title, text, icon = ICON.inbox) =>
+  `<div class="empty-row"><div class="empty-icon">${icon}</div><h4>${esc(title)}</h4><p>${esc(text)}</p></div>`;
+const statCard = (label, value, dot = "") =>
+  `<div class="stat-card"><div class="stat-label">${dot ? `<span class="dot ${dot}"></span>` : ""}${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`;
 
-  $("glFilter").addEventListener("click", (e) => {
-    const chip = e.target.closest(".chip");
-    if (!chip) return;
-    gl.filter = chip.dataset.filter;
-    document.querySelectorAll("#glFilter .chip").forEach((c) => c.classList.toggle("active", c === chip));
-    renderGateLog();
-  });
-  $("glSearch").addEventListener("input", (e) => {
-    gl.q = e.target.value;
-    renderGateLog();
-  });
-  $("glList").addEventListener("click", (e) => {
-    const row = e.target.closest("[data-uid]");
-    if (row) openTenant(row.dataset.uid);
-  });
-  $("glList").addEventListener("keydown", (e) => {
-    const row = e.target.closest("[data-uid]");
-    if (row && (e.key === "Enter" || e.key === " ")) {
-      e.preventDefault();
-      openTenant(row.dataset.uid);
-    }
-  });
-  $("glBack").addEventListener("click", closeTenant);
+function roomCard(r) {
+  const st = statusOf(r);
+  const cap = Number(r.capacity) || 1;
+  const occ = Math.min(Number(r.occupants) || 0, cap);
+  const decks = Number(r.deckCount) || 0;
+  const isDouble = r.bedType === "double";
+  const bedText = isDouble ? `${decks} double deck${decks === 1 ? "" : "s"}` : "Single bed";
+  const id = esc(r.id);
 
-  $("roomBed").addEventListener("change", (e) => ($("deckField").hidden = e.target.value !== "double"));
+  const people = tenantsOf(r);
+  const tenantLine = `<div class="room-tenant-line">${ICON.people}<span class="rtl-name">${
+    people.length ? esc(people.map((t) => t.name).join(", ")) : "No tenant yet"
+  }</span><span class="rtl-open">View</span></div>`;
 
-  $("floorFilter").addEventListener("click", (e) => {
-    const chip = e.target.closest(".chip");
-    if (!chip) return;
-    state.floor = chip.dataset.floor;
-    document.querySelectorAll("#floorFilter .chip").forEach((c) => c.classList.toggle("active", c === chip));
-    renderRooms();
+  const reservedNote =
+    st === "reserved" && r.reservedFor
+      ? `<p class="room-note">Reserved for <strong>${esc(r.reservedFor)}</strong></p>`
+      : "";
+
+  const occupancy =
+    st === "occupied" && cap > 1
+      ? `<div class="occupancy"><span>Occupants</span>
+           <div class="stepper small">
+             <button type="button" data-action="occ-dec" data-id="${id}" aria-label="One less person">−</button>
+             <span class="stepper-val">${occ}/${cap}</span>
+             <button type="button" data-action="occ-inc" data-id="${id}" aria-label="One more person">+</button>
+           </div></div>`
+      : "";
+
+  const statusButtons = Object.keys(STATUS)
+    .map(
+      (k) =>
+        `<button type="button" class="status-btn ${k}${k === st ? " active" : ""}" data-action="set-status" data-id="${id}" data-status="${k}">${STATUS[k].btn}</button>`
+    )
+    .join("");
+
+  return `
+    <article class="room-card clickable" data-room="${id}" tabindex="0" title="Click to see the tenant">
+      <div class="room-top">
+        <h3>${esc(r.name)}</h3>
+        <span class="badge ${st}">${esc(makeLabel(st, occ, cap))}</span>
+      </div>
+      <ul class="room-meta">
+        <li>${ICON.floor}${esc(floorName(r.floor))}</li>
+        <li>${isDouble ? ICON.deck : ICON.bed}${esc(bedText)}</li>
+        <li>${ICON.people}Capacity: ${cap} ${cap === 1 ? "person" : "persons"}</li>
+      </ul>
+      ${tenantLine}
+      ${reservedNote}
+      ${occupancy}
+      <div class="status-group" role="group" aria-label="Set room status">${statusButtons}</div>
+      <button type="button" class="remove-btn" data-action="remove-room" data-id="${id}">${ICON.trash}Remove room</button>
+    </article>`;
+}
+
+function tenantsOf(r) {
+  if (Array.isArray(r.tenants) && r.tenants.length) {
+    return r.tenants
+      .filter((t) => t && (t.uid || t.name))
+      .map((t) => ({ uid: t.uid || null, name: t.name || "Tenant" }));
+  }
+  if (r.reservedFor || r.reservedUserId) return [{ uid: r.reservedUserId || null, name: r.reservedFor || "Tenant" }];
+  return [];
+}
+const tenantKey = (t) => t.uid || t.name;
+
+function planRemoval(r, key) {
+  const all = tenantsOf(r);
+  const left = all.filter((t) => tenantKey(t) !== key);
+  const st = statusOf(r);
+  const cap = Number(r.capacity) || 1;
+  let status = st;
+  let occ = Number(r.occupants) || 0;
+  if (st === "occupied") {
+    occ = Math.max(0, occ - 1);
+    if (occ === 0) status = "available";
+  } else if (st === "reserved") {
+    occ = 0;
+    if (!left.length) status = "available";
+  }
+  if (status === "available") occ = 0;
+  return { left, status, occ, cap };
+}
+
+let tenantRoomId = "";
+
+function renderTenantModal() {
+  const modal = $("#tenantModal");
+  if (modal.hidden) return;
+  const r = state.rooms.find((x) => x.id === tenantRoomId);
+  if (!r) return closeModal(modal);
+  const st = statusOf(r);
+  const cap = Number(r.capacity) || 1;
+  const occ = Math.min(Number(r.occupants) || 0, cap);
+  $("#tenantTitle").textContent = r.name;
+  $("#tenantSub").innerHTML = `${esc(floorName(r.floor))} &bull; <span class="badge ${st}">${esc(makeLabel(st, occ, cap))}</span>`;
+  const list = tenantsOf(r);
+  $("#tenantList").innerHTML = list.length
+    ? `<div class="tenant-list">${list
+        .map((t) => {
+          const u = t.uid ? state.users.find((x) => (x.uid || x.id) === t.uid) : null;
+          const sub = u ? [u.email, u.mobile].filter(Boolean).join(" · ") : "";
+          return `<div class="tenant-row">
+            <div class="avatar-initial">${esc(initials(t.name))}</div>
+            <div class="tenant-info"><div class="tenant-name">${esc(t.name)}</div>${sub ? `<div class="tenant-sub">${esc(sub)}</div>` : ""}</div>
+            <button class="btn btn-reject btn-sm" type="button" data-action="remove-tenant" data-id="${esc(r.id)}" data-key="${esc(tenantKey(t))}">Remove</button>
+          </div>`;
+        })
+        .join("")}</div>`
+    : `<p class="tenant-empty">${
+        st === "maintenance" ? "This room is under maintenance." : st === "available" ? "Nobody is staying in this room." : "No tenant is recorded for this room."
+      }</p>`;
+}
+
+function openTenantModal(id) {
+  tenantRoomId = id;
+  openModal($("#tenantModal"));
+  renderTenantModal();
+}
+
+async function removeTenant(roomId, key) {
+  const r = state.rooms.find((x) => x.id === roomId);
+  if (!r) return;
+  const person = tenantsOf(r).find((t) => tenantKey(t) === key);
+  if (!person) return;
+  const plan = planRemoval(r, key);
+  const ok = await confirmDialog({
+    title: `Remove ${person.name}?`,
+    text: `${person.name} will be removed from ${r.name}. The room will show as ${STATUS[plan.status].badge.toLowerCase()} and the tenant's screen will update.`,
+    okLabel: "Remove tenant",
+    danger: true,
   });
-
-  $("roomForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = $("roomName").value.trim();
-    const floor = Number($("roomFloor").value);
-    const bedType = $("roomBed").value;
-    const decks = bedType === "double" ? Math.max(1, Math.min(10, parseInt($("roomDecks").value, 10) || 1)) : 0;
-    if (!name) return;
-    if (state.rooms.some((r) => String(r.name).toLowerCase() === name.toLowerCase())) return toast("A room with that name already exists.", true);
-    run(async () => {
-      await addDoc(collection(db, "rooms"), { name, floor, bedType, decks, status: "available", occupants: 0, createdAt: serverTimestamp() });
-      $("roomForm").reset();
-      $("deckField").hidden = true;
-    }, "Room added");
+  if (!ok) return;
+  const first = plan.status === "reserved" ? plan.left[0] : null;
+  await updateDoc(doc(db, "rooms", roomId), {
+    tenants: plan.left.map((t) => ({ uid: t.uid || null, name: t.name })),
+    status: plan.status,
+    occupants: plan.occ,
+    statusLabel: makeLabel(plan.status, plan.occ, plan.cap),
+    reservedFor: first ? first.name : null,
+    reservedUserId: first ? first.uid || null : null,
+    updatedAt: serverTimestamp(),
   });
+  toast(`${person.name} removed from ${r.name}.`, "success");
+}
 
-  $("billForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const uid = $("billUser").value;
-    const user = state.users.find((u) => u.id === uid);
-    if (!user) return toast("Select a tenant first.", true);
-    if (!state.due) return toast("Choose a due date.", true);
-    const dueLabel = $("dueBtn").textContent;
-    const bill = {
-      userId: uid,
-      userName: userName(user),
-      type: $("billType").value,
-      amount: Number($("billAmount").value),
-      dueDate: state.due,
-      note: $("billNote").value.trim(),
-      status: "unpaid",
-      createdAt: serverTimestamp()
-    };
-    run(async () => {
-      const ref = await addDoc(collection(db, "bills"), bill);
-      await addDoc(collection(db, "notifications"), {
-        userId: uid,
-        type: "bill",
-        billId: ref.id,
-        title: `New ${bill.type} bill`,
-        message: `Amount due: PHP ${bill.amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}. Due on ${dueLabel}.${bill.note ? " " + bill.note : ""}`,
-        read: false,
-        createdAt: serverTimestamp()
+$("#roomGrid").addEventListener("click", (e) => {
+  if (e.target.closest("button")) return;
+  const card = e.target.closest(".room-card[data-room]");
+  if (card) openTenantModal(card.dataset.room);
+});
+$("#roomGrid").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const card = e.target.closest(".room-card[data-room]");
+  if (!card || e.target !== card) return;
+  e.preventDefault();
+  openTenantModal(card.dataset.room);
+});
+
+function renderRooms() {
+  const sorted = [...state.rooms].sort(
+    (a, b) => (a.floor - b.floor) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true })
+  );
+  const list = sorted.filter((r) => floorFilter === "all" || String(r.floor) === floorFilter);
+
+  $("#roomGrid").innerHTML = list.length
+    ? list.map(roomCard).join("")
+    : state.rooms.length
+      ? emptyRow("No rooms on this floor", "Pick another floor or add a new room.", ICON.room)
+      : emptyRow("No rooms yet", 'Click "Add Room" to create your first room.', ICON.room);
+
+  $("#roomList").innerHTML = sorted.map((r) => `<option value="${esc(r.name)}"></option>`).join("");
+}
+
+function renderStats() {
+  const counts = { available: 0, occupied: 0, reserved: 0, maintenance: 0 };
+  state.rooms.forEach((r) => counts[statusOf(r)]++);
+  $("#roomStats").innerHTML =
+    statCard("Total rooms", state.rooms.length) +
+    statCard("Available", counts.available, "available") +
+    statCard("Occupied", counts.occupied, "occupied") +
+    statCard("Reserved", counts.reserved, "reserved") +
+    statCard("Maintenance", counts.maintenance, "maintenance");
+}
+
+async function setStatus(id, status) {
+  const r = state.rooms.find((x) => x.id === id);
+  if (!r || !STATUS[status] || statusOf(r) === status) return;
+  const cap = Number(r.capacity) || 1;
+  const occ = status === "occupied" ? Math.max(1, Number(r.occupants) || 0) : 0;
+  const keepTenants = status === "occupied" || status === "reserved";
+  await updateDoc(doc(db, "rooms", id), {
+    status,
+    occupants: occ,
+    statusLabel: makeLabel(status, occ, cap),
+    reservedFor: null,
+    reservedUserId: null,
+    ...(keepTenants ? {} : { tenants: [] }),
+    updatedAt: serverTimestamp(),
+  });
+  toast(`${r.name} marked as ${STATUS[status].badge.toLowerCase()}.`, "success");
+}
+
+async function changeOccupants(id, delta) {
+  const r = state.rooms.find((x) => x.id === id);
+  if (!r || statusOf(r) !== "occupied") return;
+  const cap = Number(r.capacity) || 1;
+  const current = Number(r.occupants) || 0;
+  const next = Math.min(cap, Math.max(0, current + delta));
+  if (next === current) return;
+  if (next === 0) return setStatus(id, "available");
+  await updateDoc(doc(db, "rooms", id), {
+    occupants: next,
+    statusLabel: makeLabel("occupied", next, cap),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+async function removeRoom(id) {
+  const r = state.rooms.find((x) => x.id === id);
+  if (!r) return;
+  const st = statusOf(r);
+  const warn = st === "occupied" || st === "reserved" ? ` It is currently ${st}.` : "";
+  const ok = await confirmDialog({
+    title: `Remove ${r.name}?`,
+    text: `This permanently deletes the room.${warn} This can't be undone.`,
+    okLabel: "Remove room",
+    danger: true,
+  });
+  if (!ok) return;
+  await deleteDoc(doc(db, "rooms", id));
+  toast(`${r.name} removed.`, "success");
+}
+
+$("#floorFilter").addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip");
+  if (!chip) return;
+  floorFilter = chip.dataset.floor;
+  $$(".chip", $("#floorFilter")).forEach((c) => c.classList.toggle("active", c === chip));
+  renderRooms();
+});
+
+const roomForm = $("#roomForm");
+function syncRoomForm() {
+  const double = roomForm.elements.bedType.value === "double";
+  $("#deckField").hidden = !double;
+  const decks = Math.min(MAX_DECKS, Math.max(1, Math.floor(Number($("#deckCount").value) || 1)));
+  const capacity = double ? decks * 2 : 1;
+  $("#capacityHint").textContent = `Capacity: ${capacity} ${capacity === 1 ? "person" : "persons"}`;
+}
+$("#addRoomBtn").addEventListener("click", () => {
+  roomForm.reset();
+  $("#roomError").hidden = true;
+  syncRoomForm();
+  openModal($("#roomModal"));
+  setTimeout(() => $("#roomName").focus(), 50);
+});
+roomForm.addEventListener("change", syncRoomForm);
+$("#deckCount").addEventListener("input", syncRoomForm);
+roomForm.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-step]");
+  if (!b) return;
+  const input = $("#deckCount");
+  const next = (Number(input.value) || 1) + Number(b.dataset.step);
+  input.value = Math.min(MAX_DECKS, Math.max(1, next));
+  syncRoomForm();
+});
+
+roomForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("#roomError");
+  const showErr = (m) => { err.textContent = m; err.hidden = false; };
+  err.hidden = true;
+
+  const name = $("#roomName").value.trim().replace(/\s+/g, " ");
+  const floor = Number(roomForm.elements.floor.value);
+  const bedType = roomForm.elements.bedType.value;
+  const deckCount = bedType === "double" ? Math.floor(Number($("#deckCount").value)) : 0;
+
+  if (!name) return showErr("Please enter a room name.");
+  if (state.rooms.some((r) => String(r.name).toLowerCase() === name.toLowerCase()))
+    return showErr(`A room named "${name}" already exists.`);
+  if (![1, MAX_FLOOR].includes(floor)) return showErr(`Floor must be 1st or ${MAX_FLOOR === 2 ? "2nd" : MAX_FLOOR} only.`);
+  if (bedType === "double" && !(deckCount >= 1 && deckCount <= MAX_DECKS))
+    return showErr(`Number of double decks must be between 1 and ${MAX_DECKS}.`);
+
+  const capacity = bedType === "double" ? deckCount * 2 : 1;
+  const btn = $("#roomSubmit");
+  btn.disabled = true;
+  try {
+    await addDoc(collection(db, "rooms"), {
+      name, floor, bedType, deckCount, capacity,
+      occupants: 0, status: "available", statusLabel: "Available",
+      reservedFor: null, reservedUserId: null,
+      createdAt: serverTimestamp(),
+    });
+    closeModal($("#roomModal"));
+    toast(`${name} added.`, "success");
+  } catch (error) {
+    showErr(error.code === "permission-denied" ? "Permission denied. Check your Firestore rules." : error.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function reservationItem(rv) {
+  const room = state.rooms.find((r) => r.id === rv.roomId);
+  const roomName = rv.roomName || room?.name || "a room";
+  const roomState = room
+    ? makeLabel(statusOf(room), Number(room.occupants) || 0, Number(room.capacity) || 1)
+    : "Room removed";
+  const who = rv.userName || rv.userEmail || "Unknown user";
+  const id = esc(rv.id);
+  return `
+    <div class="req-item">
+      <div class="avatar-initial">${esc(initials(who))}</div>
+      <div class="req-main">
+        <div class="req-title"><strong>${esc(who)}</strong><span class="badge pending">Pending</span></div>
+        <span class="req-sub">wants to reserve <strong>${esc(roomName)}</strong> · ${esc(fmtDate(rv.createdAt))}</span>
+        ${rv.message ? `<p class="req-desc">${esc(rv.message)}</p>` : ""}
+        <span class="req-meta">Room status: ${esc(roomState)}${rv.moveInDate ? ` · Move-in: ${esc(rv.moveInDate)}` : ""}</span>
+      </div>
+      <div class="req-actions">
+        <button class="btn btn-success btn-sm" type="button" data-action="confirm-reservation" data-id="${id}">Confirm</button>
+        <button class="btn btn-reject btn-sm" type="button" data-action="reject-reservation" data-id="${id}">Reject</button>
+      </div>
+    </div>`;
+}
+
+function renderReservations() {
+  const pending = state.reservations.filter(isPending).sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+  $("#reservationCount").textContent = pending.length;
+  $("#reservationList").innerHTML = pending.length
+    ? pending.map(reservationItem).join("")
+    : emptyRow("No pending reservations", "When a tenant reserves a room, it will show up here.");
+  updateBadges();
+}
+
+async function decideReservation(id, decision) {
+  const rv = state.reservations.find((x) => x.id === id);
+  if (!rv) return;
+  const room = state.rooms.find((r) => r.id === rv.roomId);
+  const who = rv.userName || rv.userEmail || "this tenant";
+
+  if (decision === "confirmed") {
+    if (!room) return toast("That room no longer exists. You can reject this request.", "error");
+    if (statusOf(room) !== "available")
+      return toast(`${room.name} is not available right now. Only available rooms can be reserved.`, "error");
+  } else {
+    const ok = await confirmDialog({
+      title: "Reject reservation?",
+      text: `${who}'s reservation request will be rejected and they will be notified.`,
+      okLabel: "Reject",
+      danger: true,
+    });
+    if (!ok) return;
+  }
+
+  const roomName = rv.roomName || room?.name || "the room";
+  const batch = writeBatch(db);
+  batch.update(doc(db, "reservations", id), { status: decision, handledAt: serverTimestamp(), handledBy: adminEmail });
+  if (decision === "confirmed") {
+    batch.update(doc(db, "rooms", room.id), {
+      status: "reserved",
+      occupants: 0,
+      statusLabel: "Reserved",
+      reservedFor: rv.userName || rv.userEmail || "Tenant",
+      reservedUserId: rv.userId || null,
+      tenants: [{ uid: rv.userId || null, name: rv.userName || rv.userEmail || "Tenant" }],
+      updatedAt: serverTimestamp(),
+    });
+  }
+  queueNotification(
+    batch, rv.userId,
+    decision === "confirmed" ? "Reservation confirmed" : "Reservation rejected",
+    decision === "confirmed"
+      ? `Your reservation for ${roomName} has been confirmed.`
+      : `Your reservation request for ${roomName} was not approved.`,
+    "reservation", { reservationId: id }
+  );
+  await batch.commit();
+  toast(decision === "confirmed" ? "Reservation confirmed." : "Reservation rejected.", "success");
+}
+
+const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
+const TRIAGE_BATCH_LIMIT = 15;
+const triageBusy = new Set();
+const triageSeen = new Set();
+const triageQueue = [];
+let triageRunning = false;
+let triageWarned = false;
+
+function aiBlock(r, busy) {
+  if (r.aiCategory) {
+    const priority = PRIORITY_RANK[r.aiPriority] === undefined ? "normal" : r.aiPriority;
+    const label = CATEGORY_LABELS[r.aiCategory] || cap1(String(r.aiCategory));
+    return `<div class="ai-row"><span class="badge ${priority}">${cap1(priority)} priority</span><span class="tag">${esc(label)}</span></div>${r.aiSummary ? `<div class="ai-report">${ICON.spark}<div><span class="ai-report-label">AI Summary</span><p>${esc(r.aiSummary)}</p></div></div>` : ""}`;
+  }
+  return busy ? `<span class="req-meta ai-wait">Sorting with AI…</span>` : "";
+}
+
+function repairItem(r, handled) {
+  const who = r.userName || r.userEmail || "Unknown user";
+  const title = r.title || r.issue || r.category || "Repair request";
+  const desc = r.description || r.details || "";
+  const id = esc(r.id);
+  const status = handled ? String(r.status) : "";
+  return `
+    <div class="req-item">
+      <div class="avatar-initial">${esc(initials(who))}</div>
+      <div class="req-main">
+        <div class="req-title">
+          <strong>${esc(title)}</strong>
+          ${handled ? `<span class="badge ${esc(status)}">${esc(cap1(status))}</span>` : ""}
+        </div>
+        <span class="req-sub">${esc(who)}${r.roomName ? ` · ${esc(r.roomName)}` : ""} · ${esc(fmtDate(r.createdAt))}</span>
+        ${aiBlock(r, !handled && triageBusy.has(r.id))}
+        ${desc && !r.aiSummary ? `<p class="req-desc">${esc(desc)}</p>` : ""}
+        ${handled && r.handledAt ? `<span class="req-meta">${esc(cap1(status))} on ${esc(fmtDate(r.handledAt))}</span>` : ""}
+      </div>
+      ${handled ? "" : `
+      <div class="req-actions">
+        <button class="btn btn-success btn-sm" type="button" data-action="confirm-repair" data-id="${id}">Confirm</button>
+        <button class="btn btn-reject btn-sm" type="button" data-action="reject-repair" data-id="${id}">Reject</button>
+      </div>`}
+    </div>`;
+}
+
+function renderRepairs() {
+  const rank = (r) => PRIORITY_RANK[r.aiPriority] ?? 1.5;
+  const pending = state.repairs
+    .filter(isPending)
+    .sort((a, b) => rank(a) - rank(b) || toMs(a.createdAt) - toMs(b.createdAt));
+  const handled = state.repairs
+    .filter((r) => !isPending(r))
+    .sort((a, b) => toMs(b.handledAt || b.createdAt) - toMs(a.handledAt || a.createdAt));
+
+  $("#repairCount").textContent = pending.length;
+  $("#historyCount").textContent = handled.length;
+  $("#repairList").innerHTML = pending.length
+    ? pending.map((r) => repairItem(r, false)).join("")
+    : emptyRow("No pending requests", "New repair requests from tenants will appear here.", ICON.inbox);
+  $("#historyList").innerHTML = handled.length
+    ? handled.map((r) => repairItem(r, true)).join("")
+    : emptyRow("No history yet", "Requests you confirm or reject will be saved here.");
+  updateBadges();
+}
+
+async function decideRepair(id, decision) {
+  const r = state.repairs.find((x) => x.id === id);
+  if (!r) return;
+  if (decision === "rejected") {
+    const ok = await confirmDialog({
+      title: "Reject repair request?",
+      text: "It will move to Request History and the tenant will be notified.",
+      okLabel: "Reject",
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  const title = r.title || r.issue || "repair request";
+  const batch = writeBatch(db);
+  batch.update(doc(db, "repairRequests", id), { status: decision, handledAt: serverTimestamp(), handledBy: adminEmail });
+  queueNotification(
+    batch, r.userId,
+    decision === "confirmed" ? "Repair request confirmed" : "Repair request rejected",
+    decision === "confirmed"
+      ? `Your request "${title}" has been confirmed. We'll take care of it soon.`
+      : `Your request "${title}" could not be approved.`,
+    "repair", { repairId: id }
+  );
+  await batch.commit();
+  toast(decision === "confirmed" ? "Request confirmed. Moved to history." : "Request rejected. Moved to history.", "success");
+}
+
+function queueTriage() {
+  state.repairs
+    .filter((r) => isPending(r) && !r.aiCategory && !triageSeen.has(r.id))
+    .slice(0, TRIAGE_BATCH_LIMIT)
+    .forEach((r) => {
+      triageSeen.add(r.id);
+      triageBusy.add(r.id);
+      triageQueue.push(r.id);
+    });
+  if (triageQueue.length && !triageRunning) runTriage();
+}
+
+async function runTriage() {
+  triageRunning = true;
+  while (triageQueue.length) {
+    const id = triageQueue.shift();
+    try {
+      const r = state.repairs.find((x) => x.id === id);
+      if (!r || !isPending(r) || r.aiCategory) continue;
+      const out = await triageRepair({
+        title: r.title || r.issue || r.category,
+        description: r.description || r.details,
+        roomName: r.roomName,
       });
-      $("billForm").reset();
-      resetDue();
-    }, `Bill sent to ${bill.userName}`);
-  });
-};
+      await updateDoc(doc(db, "repairRequests", id), {
+        aiCategory: out.category,
+        aiPriority: out.priority,
+        aiSummary: out.summary,
+        aiTriagedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.error(err);
+      if (!triageWarned) {
+        triageWarned = true;
+        toast(explainAiError(err), "error");
+      }
+    } finally {
+      triageBusy.delete(id);
+      renderRepairs();
+    }
+  }
+  triageRunning = false;
+}
 
-const listen = (col, key, render) =>
-  onSnapshot(collection(db, col), (snap) => {
-    state[key] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    render();
-  }, (err) => {
+function updateBadges() {
+  const setCount = (sel, n) => { const el = $(sel); el.textContent = n; el.hidden = n === 0; };
+  setCount("#countRooms", state.reservations.filter(isPending).length);
+  setCount("#countRepairs", state.repairs.filter(isPending).length);
+}
+
+function renderUserSelect() {
+  const sel = $("#billUser");
+  const prev = sel.value;
+  const tenants = state.users
+    .filter((u) => u.role !== "admin")
+    .sort((a, b) => String(displayName(a)).localeCompare(String(displayName(b))));
+  sel.innerHTML =
+    `<option value="">${tenants.length ? "Select a tenant…" : "No tenants found"}</option>` +
+    tenants
+      .map((u) => {
+        const name = displayName(u);
+        const extra = u.email && name !== u.email ? ` — ${u.email}` : "";
+        return `<option value="${esc(u.uid || u.id)}">${esc(name + extra)}</option>`;
+      })
+      .join("");
+  if (prev) sel.value = prev;
+}
+
+const amt = (id) => {
+  const v = parseFloat($(`#${id}`).value);
+  return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
+};
+const billTotal = () => amt("billRent") + amt("billWater") + amt("billElectric") + amt("billOther");
+function updateTotal() { $("#billTotal").textContent = peso(billTotal()); }
+["billRent", "billWater", "billElectric", "billOther"].forEach((id) => $(`#${id}`).addEventListener("input", updateTotal));
+
+$("#billForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const uid = $("#billUser").value;
+  const tenant = state.users.find((u) => (u.uid || u.id) === uid);
+  if (!tenant) return toast("Please select a tenant.", "error");
+
+  const rent = amt("billRent"), water = amt("billWater"), electricity = amt("billElectric"), other = amt("billOther");
+  const total = Math.round((rent + water + electricity + other) * 100) / 100;
+  if (total <= 0) return toast("Enter at least one amount.", "error");
+  const dueDate = $("#billDue").value;
+  if (!dueDate) return toast("Please choose a due date.", "error");
+
+  const btn = $("#billSubmit");
+  btn.disabled = true;
+  try {
+    const customMessage = $("#billMessage").value.trim();
+    const batch = writeBatch(db);
+    const billRef = doc(collection(db, "bills"));
+    batch.set(billRef, {
+      userId: uid,
+      userName: displayName(tenant),
+      userEmail: tenant.email || "",
+      roomName: $("#billRoom").value.trim(),
+      rent, water, electricity, other, total,
+      dueDate,
+      note: $("#billNote").value.trim(),
+      message: customMessage,
+      status: "unpaid",
+      createdAt: serverTimestamp(),
+      sentBy: adminEmail,
+    });
+    queueNotification(
+      batch, uid, "New bill",
+      customMessage || `Your bill of ${peso(total)} is due on ${fmtDay(dueDate)}.`,
+      "bill", { billId: billRef.id }
+    );
+    await batch.commit();
+    toast(`Bill sent to ${displayName(tenant)}.`, "success");
+    $("#billForm").reset();
+    updateTotal();
+  } catch (err) {
+    fail(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#billDraft").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const uid = $("#billUser").value;
+  const tenant = state.users.find((u) => (u.uid || u.id) === uid);
+  if (!tenant) return toast("Select a tenant first.", "error");
+  const total = Math.round(billTotal() * 100) / 100;
+  if (total <= 0) return toast("Enter the amounts first.", "error");
+  const dueDate = $("#billDue").value;
+  if (!dueDate) return toast("Choose a due date first.", "error");
+
+  const rawName = String(displayName(tenant));
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = "Drafting…";
+  try {
+    const text = await draftBillMessage({
+      firstName: rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0],
+      roomName: $("#billRoom").value.trim(),
+      items: { rent: amt("billRent"), water: amt("billWater"), electricity: amt("billElectric"), other: amt("billOther") },
+      total,
+      dueDate: fmtDay(dueDate),
+      note: $("#billNote").value.trim(),
+      language: $("#billLang").value,
+    });
+    $("#billMessage").value = text;
+    toast("Draft ready. Review and edit it before sending.", "success");
+  } catch (err) {
     console.error(err);
-    toast(`Could not load ${col}.`, true);
-  });
+    toast(explainAiError(err), "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+});
 
-const start = () => {
-  listen("rooms", "rooms", renderRooms);
+function billItem(b) {
+  const paid = b.status === "paid";
+  const parts = [
+    ["Rent", b.rent], ["Water", b.water], ["Electricity", b.electricity], ["Other", b.other],
+  ].filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${peso(v)}`).join(" · ");
+  return `
+    <div class="req-item bill-item">
+      <div class="avatar-initial">${esc(initials(b.userName || b.userEmail))}</div>
+      <div class="req-main">
+        <div class="req-title">
+          <strong>${esc(b.userName || b.userEmail || "Unknown user")}</strong>
+          <span class="badge ${paid ? "paid" : "unpaid"}">${paid ? "Paid" : "Unpaid"}</span>
+        </div>
+        <span class="req-sub">${b.roomName ? `${esc(b.roomName)} · ` : ""}Due ${esc(b.dueDate ? fmtDay(b.dueDate) : "—")}</span>
+        ${parts ? `<span class="req-meta">${esc(parts)}</span>` : ""}
+        ${b.note ? `<p class="req-desc">${esc(b.note)}</p>` : ""}
+        <span class="req-meta">Sent ${esc(fmtDate(b.createdAt))}</span>
+      </div>
+      <div class="req-actions">
+        <span class="bill-amount">${esc(peso(b.total))}</span>
+        ${paid ? "" : `<button class="btn btn-success btn-sm" type="button" data-action="mark-paid" data-id="${esc(b.id)}">Mark as paid</button>`}
+      </div>
+    </div>`;
+}
+
+function renderBills() {
+  const list = [...state.bills].sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
+  $("#billCount").textContent = list.length;
+  $("#billList").innerHTML = list.length
+    ? list.map(billItem).join("")
+    : emptyRow("No bills sent yet", "Bills you send will be listed here.");
+}
+
+async function markPaid(id) {
+  const b = state.bills.find((x) => x.id === id);
+  if (!b || b.status === "paid") return;
+  const ok = await confirmDialog({
+    title: "Mark as paid?",
+    text: `Record a cash payment of ${peso(b.total)} from ${b.userName || "this tenant"}?`,
+    okLabel: "Mark as paid",
+  });
+  if (!ok) return;
+  const batch = writeBatch(db);
+  batch.update(doc(db, "bills", id), { status: "paid", paidAt: serverTimestamp() });
+  batch.set(doc(collection(db, "payments")), {
+    billId: id,
+    userId: b.userId || null,
+    userName: b.userName || "",
+    amount: Number(b.total) || 0,
+    method: "Cash",
+    description: b.dueDate ? `Bill due ${fmtDay(b.dueDate)}` : "Bill payment",
+    paidAt: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    recordedBy: adminEmail,
+  });
+  queueNotification(batch, b.userId, "Payment received", `We received your payment of ${peso(b.total)}. Thank you!`, "payment", { billId: id });
+  await batch.commit();
+  toast("Payment recorded.", "success");
+}
+
+function renderPayments() {
+  const list = [...state.payments].sort((a, b) => toMs(b.paidAt || b.createdAt) - toMs(a.paidAt || a.createdAt));
+  const total = list.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  $("#paymentStats").innerHTML = statCard("Total collected", peso(total)) + statCard("Payments", list.length);
+
+  $("#paymentWrap").innerHTML = list.length
+    ? `<div class="table-wrap"><table>
+         <thead><tr><th>Tenant</th><th>Details</th><th>Method</th><th>Date</th><th>Amount</th></tr></thead>
+         <tbody>${list
+           .map(
+             (p) => `<tr>
+               <td class="strong">${esc(p.userName || p.userEmail || "—")}</td>
+               <td>${esc(p.description || p.note || "Payment")}</td>
+               <td>${esc(p.method || "—")}</td>
+               <td>${esc(fmtDate(p.paidAt || p.createdAt))}</td>
+               <td class="amount">${esc(peso(p.amount))}</td>
+             </tr>`
+           )
+           .join("")}</tbody>
+       </table></div>`
+    : emptyRow("No payments yet", "Payments will be recorded here when bills are marked as paid.", ICON.card);
+}
+
+const actions = {
+  "set-status": (b) => setStatus(b.dataset.id, b.dataset.status),
+  "occ-inc": (b) => changeOccupants(b.dataset.id, 1),
+  "occ-dec": (b) => changeOccupants(b.dataset.id, -1),
+  "remove-room": (b) => removeRoom(b.dataset.id),
+  "remove-tenant": (b) => removeTenant(b.dataset.id, b.dataset.key),
+  "confirm-reservation": (b) => decideReservation(b.dataset.id, "confirmed"),
+  "reject-reservation": (b) => decideReservation(b.dataset.id, "rejected"),
+  "confirm-repair": (b) => decideRepair(b.dataset.id, "confirmed"),
+  "reject-repair": (b) => decideRepair(b.dataset.id, "rejected"),
+  "mark-paid": (b) => markPaid(b.dataset.id),
+};
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn || !actions[btn.dataset.action]) return;
+  run(btn, () => actions[btn.dataset.action](btn));
+});
+
+function startApp(user) {
+  adminEmail = user.email || "";
+  $("#adminEmail").textContent = adminEmail || "—";
+  $("#sidebarEmail").textContent = adminEmail || "Signed in";
+  if (user.photoURL) profileImg.src = user.photoURL;
+
+  renderRooms(); renderStats(); renderReservations(); renderRepairs();
+  renderUserSelect(); renderBills(); renderPayments(); updateTotal();
+
+  listen("rooms", "rooms", () => { renderRooms(); renderStats(); renderReservations(); renderTenantModal(); });
   listen("reservations", "reservations", renderReservations);
-  listen("repairs", "repairs", renderRepairs);
-  listen("bills", "bills", renderBills);
-  listen("timelogs", "logs", renderGateLog);
-  listen("users", "users", () => {
-    renderUsers();
-    renderGateLog();
+  listen("repairRequests", "repairs", () => {
+    queueTriage();
+    renderRepairs();
   });
-};
-
-bindUi();
-
-const openFromHash = () => {
-  const btn = [...document.querySelectorAll(".nav-btn[data-target]")].find((b) => b.dataset.target === location.hash.slice(1));
-  if (btn) showView(btn.dataset.target, btn.dataset.title);
-};
-
-openFromHash();
-window.addEventListener("hashchange", openFromHash);
+  listen("users", "users", () => { renderUserSelect(); renderTenantModal(); });
+  listen("bills", "bills", renderBills);
+  listen("payments", "payments", renderPayments);
+}
 
 onAuthStateChanged(auth, async (user) => {
-  if (!user) return (location.href = LOGIN_PAGE);
+  if (!user) {
+    return showGate({ title: "Please sign in", text: "You need to sign in with an admin account to open this page." });
+  }
   try {
     const snap = await getDoc(doc(db, "users", user.uid));
-    if (!snap.exists() || snap.data().role !== "admin") return (location.href = LOGIN_PAGE);
-    start();
-  } catch (e) {
-    console.error(e);
-    location.href = LOGIN_PAGE;
+    if (!(snap.exists() && snap.data().role === "admin")) {
+      return showGate({
+        title: "Admins only",
+        text: `${user.email || "This account"} is not an admin. To make it one, open Firestore → users → ${user.uid} and set role to "admin".`,
+        login: false,
+        signOutBtn: true,
+      });
+    }
+  } catch (err) {
+    console.error(err);
+    return showGate({
+      title: "Couldn't verify access",
+      text: err.code === "permission-denied" ? "Permission denied while reading your account. Check your Firestore rules." : err.message,
+      signOutBtn: true,
+    });
+  }
+  hideGate();
+  if (!started) {
+    started = true;
+    startApp(user);
   }
 });

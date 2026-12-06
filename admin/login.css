@@ -155,3 +155,28 @@ body {
     padding: 28px 22px;
   }
 }
+
+.lock-box {
+  padding: 0;
+  text-align: center;
+  background: none;
+}
+
+.lock-box[hidden] {
+  display: none;
+}
+
+.lock-timer {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #b91c1c;
+}
+
+.lock-box p {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
