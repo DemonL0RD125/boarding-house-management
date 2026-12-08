@@ -661,3 +661,68 @@ td.amount { color: var(--green); font-weight: 800; white-space: nowrap; }
 .bill-summary { padding: 16px 22px; border-bottom: 1px solid var(--border); }
 .bill-summary .ai-report { margin-top: 0; }
 .bs-stats { display: block; margin-top: 6px; font-size: 12.5px; color: var(--text-soft); }
+.notice-result { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--border); font-size: 13.5px; color: var(--text-soft); overflow-wrap: anywhere; }
+.notice-result.ok { background: var(--green-soft); border-color: var(--green-line); color: var(--green); }
+.notice-result.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+.notice-result strong { display: block; margin-bottom: 4px; font-weight: 800; }
+.notice-result p { margin-top: 6px; white-space: pre-line; color: var(--text-soft); }
+.owing-meta { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-soft); }
+.badge.overdue { background: var(--rose-soft); color: var(--rose); }
+
+/* ── Announcements redesign ───────────────────────────────────────────── */
+.ann-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.ann-card { overflow: visible; }
+
+.ann-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ann-audience-select {
+  width: auto;
+  padding: 7px 32px 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-soft);
+  color: var(--text);
+  cursor: pointer;
+  appearance: auto;
+}
+.ann-audience-select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-ring);
+}
+
+.ann-pane-body {
+  padding: 20px 22px 4px;
+}
+
+.ann-pane-hint {
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--text-soft);
+  line-height: 1.55;
+}
+
+.ann-pane-foot {
+  padding: 0 22px 22px;
+}
+
+@media (max-width: 1100px) {
+  .ann-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .ann-card-head { flex-wrap: wrap; }
+}

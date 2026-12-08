@@ -4,3 +4,99 @@
 .topbar-left { gap: 14px; }
 .content { display: flex; justify-content: center; }
 .view { width: 100%; max-width: 1100px; }
+
+.mp {
+  position: relative;
+}
+
+.mp-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--text-muted);
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.mp-btn svg { flex-shrink: 0; color: var(--text-muted); width: 18px; height: 18px; }
+.mp-btn.filled { color: var(--text); }
+.mp-btn:hover { border-color: var(--primary); }
+.mp-btn:focus-visible,
+.mp-btn[aria-expanded="true"] {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-ring);
+}
+
+.mp-pop {
+  position: fixed;
+  z-index: 120;
+  width: 268px;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+}
+.mp-pop[hidden] { display: none; }
+
+.mp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.mp-nav {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-soft);
+  display: grid;
+  place-items: center;
+  background: none;
+  cursor: pointer;
+}
+.mp-nav:hover { background: var(--surface-soft); }
+.mp-year {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.mp-month-btn {
+  padding: 9px 4px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  background: none;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  text-align: center;
+}
+.mp-month-btn:hover { background: var(--primary-soft); color: var(--primary-dark); }
+.mp-month-btn.today { border-color: var(--primary); color: var(--primary-dark); }
+.mp-month-btn.sel { background: var(--primary); color: #fff; border-color: var(--primary); }
+.mp-month-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }

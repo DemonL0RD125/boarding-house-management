@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin | Boarding House Utility &amp; Rent Billing System</title>
+  <title>Admin | CASA MÍA Utility &amp; Rent Billing System</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -39,7 +39,7 @@
           </svg>
         </div>
         <div class="brand-text">
-          <span class="brand-title">Boarding House</span>
+          <span class="brand-title">CASA MÍA</span>
           <span class="brand-sub">Admin Panel</span>
         </div>
       </div>
@@ -150,10 +150,16 @@
               <h2>Manage Rooms</h2>
               <p>Add or remove rooms, set their status and handle reservations.</p>
             </div>
-            <button class="btn btn-primary" id="addRoomBtn" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-              Add Room
-            </button>
+            <div class="head-actions">
+              <a class="btn btn-ghost" href="analytics.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>
+                Income Analytics
+              </a>
+              <button class="btn btn-primary" id="addRoomBtn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                Add Room
+              </button>
+            </div>
           </div>
 
           <div class="stats" id="roomStats"></div>
@@ -223,52 +229,20 @@
               <div class="panel-head"><h3>Send a Bill</h3></div>
 
               <div class="field">
+                <label for="billRoom">Room</label>
+                <select id="billRoom"></select>
+              </div>
+
+              <div class="field">
                 <label for="billUser">Tenant</label>
                 <select id="billUser" required></select>
               </div>
 
               <p class="capacity-hint" id="billHint" hidden></p>
+              <div class="calc-box" id="billBreakdown" hidden></div>
               <div class="all-list" id="billAllList" hidden></div>
 
-              <div class="field">
-                <label for="billRoom">Room <span class="optional">(optional)</span></label>
-                <input id="billRoom" list="roomList" placeholder="e.g. Room 101" maxlength="30" autocomplete="off" />
-                <datalist id="roomList"></datalist>
-              </div>
-
-              <div class="field-row">
-                <div class="field">
-                  <label for="billRent">Rent (₱)</label>
-                  <input id="billRent" type="number" min="0" step="0.01" placeholder="0.00" />
-                </div>
-                <div class="field">
-                  <label for="billWater">Water (₱)</label>
-                  <input id="billWater" type="number" min="0" step="0.01" placeholder="0.00" />
-                </div>
-              </div>
-
-              <div class="field-row">
-                <div class="field">
-                  <label for="billElectric">Electricity (₱)</label>
-                  <input id="billElectric" type="number" min="0" step="0.01" placeholder="0.00" />
-                </div>
-                <div class="field">
-                  <label for="billOther">Other (₱)</label>
-                  <input id="billOther" type="number" min="0" step="0.01" placeholder="0.00" />
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="billDue">Due date</label>
-                <input id="billDue" type="date" />
-              </div>
-
-              <div class="field">
-                <label for="billNote">Note <span class="optional">(optional)</span></label>
-                <textarea id="billNote" rows="2" maxlength="200" placeholder="Anything the tenant should know"></textarea>
-              </div>
-
-              <div class="field">
+              <div class="field" id="billMsgField">
                 <div class="label-row">
                   <label for="billMessage">Message to tenant <span class="optional">(optional)</span></label>
                   <div class="ai-tools">
@@ -298,10 +272,11 @@
 
             <div class="panel">
               <div class="panel-head">
-                <h3>Sent Bills</h3>
-                <span class="pill" id="billCount">0</span>
+                <h3>Payment Summary</h3>
+                <span class="pill" id="owingCount">0</span>
               </div>
-              <div id="billList"></div>
+              <div class="bill-summary" id="billSummary" hidden></div>
+              <div id="owingList"></div>
             </div>
           </div>
         </section>
@@ -346,70 +321,130 @@
 
 
         <section class="view" id="announcements">
-          <div class="view-head">
-            <h2>Announcements</h2>
-            <p>Post a notice that every tenant can read on their Announcements page. Give the topic, date, time and place and let AI write the message.</p>
-          </div>
-          <div class="bill-layout">
-            <form class="panel form-panel" id="annForm" novalidate>
-              <div class="panel-head"><h3>New Announcement</h3></div>
 
-              <div class="field">
-                <label for="annTopic">Topic</label>
-                <input id="annTopic" maxlength="150" placeholder="e.g. Monthly house meeting" autocomplete="off" />
-              </div>
+          <div class="ann-layout">
 
-              <div class="field-row">
-                <div class="field">
-                  <label for="annDate">Date <span class="optional">(optional)</span></label>
-                  <input id="annDate" type="date" />
+            <div>
+              <div class="panel ann-card">
+                <div class="panel-head ann-card-head">
+                  <h3>Announcement</h3>
+                  <select id="annAudience" class="ann-audience-select" aria-label="Who to announce to">
+                    <option value="private">Private</option>
+                    <option value="everyone">Everyone</option>
+                  </select>
                 </div>
-                <div class="field">
-                  <label for="annTime">Time <span class="optional">(optional)</span></label>
-                  <input id="annTime" type="time" />
-                </div>
-              </div>
 
-              <div class="field">
-                <label for="annPlace">Place <span class="optional">(optional)</span></label>
-                <input id="annPlace" maxlength="80" placeholder="e.g. Common area, ground floor" autocomplete="off" />
-              </div>
-
-              <div class="field">
-                <div class="label-row">
-                  <label for="annTitle">Title</label>
-                  <div class="ai-tools">
-                    <select id="annLang" aria-label="Message language">
-                      <option value="English">English</option>
-                      <option value="Tagalog">Tagalog</option>
-                    </select>
-                    <button class="btn btn-ai btn-sm" type="button" id="annDraft">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
-                      Draft with AI
+                <form id="noticeForm" novalidate class="ann-pane" data-pane="private">
+                  <div class="ann-pane-body">
+                    <div class="field">
+                      <label for="noticeRecipient">Send to</label>
+                      <select id="noticeRecipient">
+                        <option value="">Select a tenant…</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="noticeTitle">Title</label>
+                      <input id="noticeTitle" maxlength="80" placeholder="Short title" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <div class="label-row">
+                        <label for="noticePrompt">Message</label>
+                        <div class="ai-tools">
+                          <select id="noticeLang" aria-label="Message language">
+                            <option value="English">English</option>
+                            <option value="Tagalog">Tagalog</option>
+                          </select>
+                          <button class="btn btn-ai btn-sm" type="button" id="noticeDraft">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
+                            Draft with AI
+                          </button>
+                        </div>
+                      </div>
+                      <textarea id="noticePrompt" rows="5" maxlength="500" placeholder="Write the message, or describe what to say and let AI draft it.&#10;e.g. unpaid payment reminder&#10;e.g. water will be off tomorrow"></textarea>
+                    </div>
+                    <div class="notice-result" id="noticeResult" hidden></div>
+                  </div>
+                  <div class="ann-pane-foot">
+                    <button class="btn btn-primary btn-block" type="submit" id="noticeSubmit">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
+                      Send privately
                     </button>
                   </div>
-                </div>
-                <input id="annTitle" maxlength="80" placeholder="Short title" autocomplete="off" />
-              </div>
+                </form>
 
-              <div class="field">
-                <label for="annMessage">Message</label>
-                <textarea id="annMessage" rows="7" maxlength="600" placeholder="Write the announcement, or draft it with AI and edit it."></textarea>
-              </div>
+                <form id="annForm" novalidate class="ann-pane" data-pane="everyone" hidden>
+                  <div class="ann-pane-body">
+                    <div class="field">
+                      <label for="annTopic">Topic</label>
+                      <input id="annTopic" maxlength="150" placeholder="e.g. Monthly house meeting" autocomplete="off" />
+                    </div>
 
-              <button class="btn btn-primary btn-block" type="submit" id="annSubmit">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
-                Post announcement
-              </button>
-            </form>
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="annDate">Date <span class="optional">(optional)</span></label>
+                        <input id="annDate" type="date" />
+                      </div>
+                      <div class="field">
+                        <label for="annTime">Time <span class="optional">(optional)</span></label>
+                        <input id="annTime" type="time" />
+                      </div>
+                    </div>
 
-            <div class="panel">
-              <div class="panel-head">
-                <h3>Posted Announcements</h3>
-                <span class="pill" id="annCount">0</span>
+                    <div class="field">
+                      <label for="annPlace">Place <span class="optional">(optional)</span></label>
+                      <input id="annPlace" maxlength="80" placeholder="e.g. Common area, ground floor" autocomplete="off" />
+                    </div>
+
+                    <div class="field">
+                      <div class="label-row">
+                        <label for="annTitle">Title</label>
+                        <div class="ai-tools">
+                          <select id="annLang" aria-label="Message language">
+                            <option value="English">English</option>
+                            <option value="Tagalog">Tagalog</option>
+                          </select>
+                          <button class="btn btn-ai btn-sm" type="button" id="annDraft">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
+                            Draft with AI
+                          </button>
+                        </div>
+                      </div>
+                      <input id="annTitle" maxlength="80" placeholder="Short title" autocomplete="off" />
+                    </div>
+
+                    <div class="field">
+                      <label for="annMessage">Message</label>
+                      <textarea id="annMessage" rows="6" maxlength="600" placeholder="Write the announcement, or draft it with AI and edit it."></textarea>
+                    </div>
+                  </div>
+                  <div class="ann-pane-foot">
+                    <button class="btn btn-primary btn-block" type="submit" id="annSubmit">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
+                      Post announcement
+                    </button>
+                  </div>
+                </form>
               </div>
-              <div id="annList"></div>
             </div>
+
+            <div>
+              <div class="panel ann-list-panel" data-list="private">
+                <div class="panel-head">
+                  <h3>Sent Private Notices</h3>
+                  <span class="pill" id="noticeCount">0</span>
+                </div>
+                <div id="noticeList"></div>
+              </div>
+
+              <div class="panel ann-list-panel" data-list="everyone" hidden>
+                <div class="panel-head">
+                  <h3>Posted Announcements</h3>
+                  <span class="pill" id="annCount">0</span>
+                </div>
+                <div id="annList"></div>
+              </div>
+            </div>
+
           </div>
         </section>
 

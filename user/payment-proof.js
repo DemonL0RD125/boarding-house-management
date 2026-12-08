@@ -18,8 +18,14 @@ const css = `
 .pp-field label{font-size:13px;font-weight:700}
 .pp-field input,.pp-field select{padding:11px 13px;border:1px solid #e2e8f0;border-radius:12px;font:inherit;font-size:14px;background:#fff}
 .pp-field input:focus,.pp-field select:focus{outline:none;border-color:#4f46e5;box-shadow:0 0 0 4px rgba(79,70,229,.15)}
+.pp-field input[readonly]{background:#f8fafc;color:#475569;cursor:default}
 .pp-preview{width:100%;max-height:180px;object-fit:contain;border-radius:12px;border:1px solid #e2e8f0;margin-top:8px}
 .pp-error{color:#be123c;font-size:13px;min-height:18px;margin:0 0 10px}
+.pp-warn{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:#fff4dc;border:1px solid #f6dc9f;color:#b45309;font-size:13px;font-weight:600;margin-bottom:12px}
+.pp-warn[hidden]{display:none}
+.pp-warn svg{flex-shrink:0;width:17px;height:17px;margin-top:1px}
+.pp-warn-text{flex:1}
+.pp-warn-text strong{display:block;margin-bottom:2px}
 .pp-actions{display:flex;gap:10px;justify-content:flex-end}
 .pp-btn{padding:11px 18px;border-radius:12px;border:1px solid #e2e8f0;background:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .pp-btn.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}
@@ -52,9 +58,13 @@ function ensureUi() {
         <label for="ppRef">Reference number</label>
         <input id="ppRef" maxlength="40" autocomplete="off" placeholder="e.g. 1234 567 890123" />
       </div>
+      <div class="pp-warn" id="ppDupWarn" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span class="pp-warn-text"><strong>Duplicate reference number detected</strong>This reference number has already been used in another payment proof. Please double-check your receipt. You may still submit and the admin will review it.</span>
+      </div>
       <div class="pp-field">
-        <label for="ppAmount">Amount paid (₱)</label>
-        <input id="ppAmount" type="number" min="0" step="0.01" />
+        <label for="ppAmount">Amount Payable (₱)</label>
+        <input id="ppAmount" type="number" min="0" step="0.01" readonly />
       </div>
       <div class="pp-field">
         <label for="ppFile">Screenshot of receipt</label>
@@ -73,6 +83,7 @@ function ensureUi() {
     if (e.target.closest("[data-pp-close]")) close();
   });
   root.querySelector("#ppFile").addEventListener("change", onFile);
+  root.querySelector("#ppRef").addEventListener("input", onRefInput);
   root.querySelector("#ppForm").addEventListener("submit", onSubmit);
 }
 
@@ -84,6 +95,24 @@ function close() {
 
 function setError(text) {
   root.querySelector("#ppError").textContent = text || "";
+}
+
+let dupCheckTimer = null;
+
+async function onRefInput() {
+  const refVal = root.querySelector("#ppRef").value.trim();
+  const warn = root.querySelector("#ppDupWarn");
+  warn.hidden = true;
+  clearTimeout(dupCheckTimer);
+  if (refVal.length < 4) return;
+  dupCheckTimer = setTimeout(async () => {
+    try {
+      const snap = await getDocs(query(collection(db, "paymentProofs"), where("referenceNo", "==", refVal)));
+      warn.hidden = snap.empty;
+    } catch (err) {
+      console.error(err);
+    }
+  }, 600);
 }
 
 async function compress(file) {
@@ -131,9 +160,9 @@ async function onSubmit(e) {
   if (!user || !current) return setError("Please sign in again.");
   const method = root.querySelector("#ppMethod").value;
   const referenceNo = root.querySelector("#ppRef").value.trim();
-  const amount = Math.round(Number(root.querySelector("#ppAmount").value) * 100) / 100;
+  const amount = current.total;
   if (referenceNo.length < 4) return setError("Enter the reference number from your receipt.");
-  if (!(amount > 0)) return setError("Enter the amount you paid.");
+  if (!(amount > 0)) return setError("This bill has no amount.");
   if (!imageData) return setError("Attach a screenshot of your receipt.");
 
   const btn = root.querySelector("#ppSubmit");
@@ -169,12 +198,13 @@ async function onSubmit(e) {
 
 export function openPaymentProof({ id, total, userName, onDone }) {
   ensureUi();
-  current = { id, userName, onDone };
+  current = { id, total: Math.round(Number(total) * 100) / 100, userName, onDone };
   imageData = "";
   root.querySelector("#ppForm").reset();
   root.querySelector("#ppPreview").hidden = true;
+  root.querySelector("#ppDupWarn").hidden = true;
   root.querySelector("#ppAmount").value = Number(total) > 0 ? Number(total).toFixed(2) : "";
-  root.querySelector("#ppSub").textContent = `Bill total: ₱${Number(total || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 })}. The admin will check it and mark the bill as paid.`;
+  root.querySelector("#ppSub").textContent = `Amount payable: ₱${Number(total || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 })}. The admin will check it and mark the bill as paid.`;
   setError("");
   root.hidden = false;
 }

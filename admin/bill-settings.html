@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Meter Bill Setup | Admin | Boarding House Utility &amp; Rent Billing System</title>
+  <title>Meter Bill Setup | Admin | CASA MÍA Utility &amp; Rent Billing System</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -65,7 +65,7 @@
         <section class="view active">
           <div class="view-head">
             <h2>Meter Bill Setup</h2>
-            <p>Set the rates, each room's rent and the meter readings. The room's total is divided among its tenants, and each tenant's share is saved so it fills in automatically on User Bills.</p>
+            <p>Set the rates and the meter readings. Each room's rent comes from Manage Rooms. The room's total is divided among its tenants, and each tenant's share is saved so it fills in automatically on User Bills.</p>
           </div>
 
           <div class="bill-layout">
@@ -84,14 +84,6 @@
                 </div>
                 <button class="btn btn-primary btn-block" type="submit" id="rateSubmit">Save rates</button>
               </form>
-
-              <div class="panel">
-                <div class="panel-head">
-                  <h3>Room rent</h3>
-                  <span class="pill" id="rentCount">0</span>
-                </div>
-                <div class="rent-list" id="rentList"></div>
-              </div>
             </div>
 
             <form class="panel form-panel" id="readingForm" novalidate>
@@ -104,7 +96,7 @@
                 </div>
                 <div class="field">
                   <label for="mrMonth">Month</label>
-                  <input id="mrMonth" type="month" />
+                  <input id="mrMonth" type="hidden" />
                 </div>
               </div>
 
@@ -129,11 +121,8 @@
                   <input id="mrWaterCurr" type="number" min="0" step="0.01" />
                 </div>
               </div>
-
-              <p class="capacity-hint" id="mrHint">Choose a room to begin.</p>
-
               <div class="field">
-                <label for="mrDue">Due date <span class="optional">(optional)</span></label>
+                <label for="mrDue">Due date</label>
                 <input id="mrDue" type="date" />
               </div>
 
@@ -142,7 +131,6 @@
               <p class="form-error" id="mrError" hidden></p>
 
               <button class="btn btn-primary btn-block" type="submit" id="mrSubmit">Save</button>
-              <button class="btn btn-ghost btn-block" type="button" id="mrApplyAll">Apply to all rooms</button>
             </form>
           </div>
 

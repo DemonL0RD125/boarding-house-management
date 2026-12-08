@@ -333,21 +333,38 @@ let annViewed = false;
 const annKey = () => `annSeen:${auth.currentUser?.uid}`;
 const annTime = (a) => (a.createdAt?.seconds || 0) * 1000 || Date.now();
 
+const freshNotices = new Set();
+const noticesOf = () => state.notifs.filter((n) => n.type === "notice");
+
 const renderAnnouncements = () => {
-  const list = [...state.announcements].sort(newest);
+  const notices = noticesOf();
+  notices.forEach((n) => !n.read && freshNotices.add(n.id));
+  const list = [
+    ...state.announcements.map((a) => ({ ...a, kind: "public" })),
+    ...notices.map((n) => ({ ...n, kind: "private" })),
+  ].sort(newest);
   $("announceList").innerHTML = list.length
     ? list.map((a) => {
-        const isNew = annTime(a) > annSeen;
+        const isNew = a.kind === "private" ? freshNotices.has(a.id) : annTime(a) > annSeen;
         return `<div class="item${isNew ? " unread" : ""}"><div>
-          <div class="item-title">${esc(a.title)}${isNew ? ' <span class="new-tag">New</span>' : ""}</div>
+          <div class="item-title">${esc(a.title)}${a.kind === "private" ? ' <span class="new-tag">Private</span>' : ""}${isNew ? ' <span class="new-tag">New</span>' : ""}</div>
           <div class="item-sub ann-body">${esc(a.message)}</div>
           <div class="item-time">${when(a.createdAt)}</div></div></div>`;
       }).join("")
     : empty("No announcements", "Notices from your landlord will show up here.");
-  const fresh = annViewed ? 0 : state.announcements.filter((a) => annTime(a) > annSeen).length;
+  const fresh = (annViewed ? 0 : state.announcements.filter((a) => annTime(a) > annSeen).length) + notices.filter((n) => !n.read).length;
   $("announceCount").hidden = !fresh;
   $("announceCount").textContent = fresh;
-  if ($("announcements").classList.contains("active")) markAnnouncementsSeen();
+  if ($("announcements").classList.contains("active")) {
+    markAnnouncementsSeen();
+    markNoticesRead();
+  }
+};
+
+const markNoticesRead = () => {
+  noticesOf()
+    .filter((n) => !n.read)
+    .forEach((n) => updateDoc(doc(db, "notifications", n.id), { read: true }).catch(console.error));
 };
 
 const markAnnouncementsSeen = () => {
@@ -363,6 +380,7 @@ const markAnnouncementsSeen = () => {
 
 document.querySelector('.nav-btn[data-target="announcements"]').addEventListener("click", () => {
   markAnnouncementsSeen();
+  markNoticesRead();
   renderAnnouncements();
 });
 
@@ -422,5 +440,6 @@ onAuthStateChanged(auth, (user) => {
   listen("notifications", user.uid, (items) => {
     state.notifs = items;
     renderBills();
+    renderAnnouncements();
   });
 });
