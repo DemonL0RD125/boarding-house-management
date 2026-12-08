@@ -149,7 +149,7 @@ const startScanner = async (user) => {
 onAuthStateChanged(auth, (user) => {
   if (!user) {
     if (urlCode) sessionStorage.setItem("pendingScan", urlCode);
-    return (location.href = "login.html");
+    return (location.href = "index.html");
   }
   if (urlCode) return submit(user, urlCode);
   startScanner(user);

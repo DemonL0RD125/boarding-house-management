@@ -1,4 +1,4 @@
-const NEXT_PAGE = "user/login.html";
+const NEXT_PAGE = "user/index.html";
 
 const greeting = document.getElementById("greeting");
 const continueBtn = document.getElementById("continueBtn");

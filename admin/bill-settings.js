@@ -314,7 +314,7 @@ function createMonthPicker(input) {
   window.addEventListener("scroll", () => !pop.hidden && place(), true);
 }
 
-const LOGIN_PAGE = "login.html";
+const LOGIN_PAGE = "index.html";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

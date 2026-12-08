@@ -2,7 +2,7 @@ import { auth, db } from "../../firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const LOGIN = "../login.html";
+const LOGIN = "../index.html";
 const SIZE = 280;
 const OUT = 256;
 const $ = (id) => document.getElementById(id);

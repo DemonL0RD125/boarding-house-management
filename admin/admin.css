@@ -651,6 +651,21 @@ td.amount { color: var(--green); font-weight: 800; white-space: nowrap; }
 .cal-link:hover { background: var(--primary-soft); }
 .cal-nav:focus-visible, .cal-day:focus-visible, .cal-link:focus-visible, .cal-head select:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
 
+.time-picker {
+  position: fixed; z-index: 120; width: 280px; padding: 16px;
+  background: #fff; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-md);
+}
+.time-picker[hidden] { display: none; }
+.tp-head { margin-bottom: 14px; text-align: center; }
+.tp-head h4 { font-size: 15px; font-weight: 700; color: var(--text); }
+.tp-body { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.tp-col { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.tp-label { font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: center; }
+.tp-select { padding: 10px 8px; font-size: 14px; font-weight: 600; text-align: center; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-soft); max-height: 160px; }
+.tp-select:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+.tp-sep { font-size: 24px; font-weight: 700; color: var(--text-soft); padding-top: 20px; }
+.tp-foot { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border); }
+
 .field[hidden], .field-row[hidden], .all-list[hidden] { display: none !important; }
 .all-list { display: flex; flex-direction: column; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); max-height: 260px; overflow-y: auto; }
 .all-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13.5px; font-weight: 600; }
@@ -666,6 +681,10 @@ td.amount { color: var(--green); font-weight: 800; white-space: nowrap; }
 .notice-result.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
 .notice-result strong { display: block; margin-bottom: 4px; font-weight: 800; }
 .notice-result p { margin-top: 6px; white-space: pre-line; color: var(--text-soft); }
+
+.bill-warn { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--amber-soft); border: 1px solid var(--amber-line); font-size: 13px; color: var(--amber); display: flex; align-items: center; gap: 8px; }
+.bill-warn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
 .owing-meta { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-soft); }
 .badge.overdue { background: var(--rose-soft); color: var(--rose); }
 

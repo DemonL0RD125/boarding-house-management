@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const LOGIN_PAGE = "login.html";
+const LOGIN_PAGE = "index.html";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

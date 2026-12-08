@@ -6,7 +6,7 @@ import {
 import { openPaymentProof } from "./payment-proof.js";
 import "./chatbot.js";
 
-const LOGIN = "login.html";
+const LOGIN = "index.html";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (n) => "PHP " + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });

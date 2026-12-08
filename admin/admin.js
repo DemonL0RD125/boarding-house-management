@@ -183,7 +183,177 @@ function createDatePicker(input, { placeholder = "Select a date" } = {}) {
   window.addEventListener("scroll", () => !pop.hidden && place(), true);
 }
 
-const LOGIN_PAGE = "login.html";
+const TP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
+const tpNative = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+const tpPad = (n) => String(n).padStart(2, "0");
+const tpFormat = (h, m) => `${tpPad(h)}:${tpPad(m)}`;
+const tpLabel = (v) => {
+  if (!/^\d{2}:\d{2}$/.test(v)) return "";
+  const [h, m] = v.split(":").map(Number);
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return `${h12}:${tpPad(m)} ${period}`;
+};
+
+let tpCurrent = null;
+
+function createTimePicker(input, { placeholder = "Select a time" } = {}) {
+  if (!input || input.dataset.tp) return;
+  input.dataset.tp = "1";
+
+  const read = () => tpNative.get.call(input);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "date-btn";
+  btn.id = `${input.id || "time"}Btn`;
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.setAttribute("aria-expanded", "false");
+  btn.innerHTML = `<span class="dp-text"></span>${TP_ICON}`;
+  const text = btn.querySelector(".dp-text");
+
+  const wrap = document.createElement("div");
+  wrap.className = "dp";
+  wrap.append(btn);
+
+  const pop = document.createElement("div");
+  pop.className = "time-picker";
+  pop.hidden = true;
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", "Choose a time");
+  document.body.append(pop);
+
+  const sync = () => {
+    const t = tpLabel(read());
+    text.textContent = t || placeholder;
+    btn.classList.toggle("filled", !!t);
+  };
+
+  Object.defineProperty(input, "value", {
+    configurable: true,
+    get() { return tpNative.get.call(this); },
+    set(v) { tpNative.set.call(this, v); sync(); },
+  });
+
+  input.type = "hidden";
+  input.after(wrap);
+  document.querySelector(`label[for="${input.id}"]`)?.setAttribute("for", btn.id);
+  input.form?.addEventListener("reset", () => {
+    tpNative.set.call(input, "");
+    sync();
+  });
+  sync();
+
+  const place = () => {
+    const r = btn.getBoundingClientRect();
+    const h = pop.offsetHeight || 320;
+    const spaceBelow = window.innerHeight - r.bottom;
+    const top = spaceBelow >= h + 12 || r.top < h + 12 ? r.bottom + 6 : r.top - h - 6;
+    pop.style.top = `${Math.max(8, top)}px`;
+    pop.style.left = `${Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - pop.offsetWidth - 8))}px`;
+  };
+
+  const render = (hour = 12, minute = 0) => {
+    const hours = Array.from({ length: 24 }, (_, i) => i);
+    const minutes = Array.from({ length: 60 }, (_, i) => i);
+    
+    const hourOpts = hours.map((h) => {
+      const period = h >= 12 ? "PM" : "AM";
+      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+      return `<option value="${h}"${h === hour ? " selected" : ""}>${h12} ${period}</option>`;
+    }).join("");
+    
+    const minOpts = minutes.map((m) => 
+      `<option value="${m}"${m === minute ? " selected" : ""}>${tpPad(m)}</option>`
+    ).join("");
+
+    pop.innerHTML = `<div class="tp-head"><h4>Select Time</h4></div>
+      <div class="tp-body">
+        <div class="tp-col">
+          <label class="tp-label">Hour</label>
+          <select class="tp-select tp-hour" aria-label="Hour">${hourOpts}</select>
+        </div>
+        <div class="tp-sep">:</div>
+        <div class="tp-col">
+          <label class="tp-label">Minute</label>
+          <select class="tp-select tp-minute" aria-label="Minute">${minOpts}</select>
+        </div>
+      </div>
+      <div class="tp-foot">
+        <button class="cal-link" type="button" data-now>Now</button>
+        <button class="cal-link" type="button" data-clear>Clear</button>
+      </div>`;
+  };
+
+  const api = {
+    close() {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      if (tpCurrent === api) tpCurrent = null;
+    },
+  };
+
+  const open = () => {
+    if (tpCurrent && tpCurrent !== api) tpCurrent.close();
+    const v = read();
+    let h = 12, m = 0;
+    if (/^\d{2}:\d{2}$/.test(v)) {
+      [h, m] = v.split(":").map(Number);
+    } else {
+      const now = new Date();
+      h = now.getHours();
+      m = now.getMinutes();
+    }
+    render(h, m);
+    pop.hidden = false;
+    place();
+    btn.setAttribute("aria-expanded", "true");
+    tpCurrent = api;
+  };
+
+  const commit = (value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    api.close();
+    btn.focus();
+  };
+
+  btn.addEventListener("click", () => (pop.hidden ? open() : api.close()));
+
+  pop.addEventListener("click", (e) => {
+    if (e.target.closest("[data-now]")) {
+      const now = new Date();
+      commit(tpFormat(now.getHours(), now.getMinutes()));
+    } else if (e.target.closest("[data-clear]")) {
+      commit("");
+    }
+  });
+
+  pop.addEventListener("change", (e) => {
+    if (e.target.classList.contains("tp-hour") || e.target.classList.contains("tp-minute")) {
+      const h = Number(pop.querySelector(".tp-hour").value);
+      const m = Number(pop.querySelector(".tp-minute").value);
+      commit(tpFormat(h, m));
+      render(h, m);
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    const path = e.composedPath();
+    if (!pop.hidden && !path.includes(pop) && !path.includes(btn)) api.close();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !pop.hidden) {
+      api.close();
+      btn.focus();
+    }
+  });
+  window.addEventListener("resize", () => !pop.hidden && place());
+  window.addEventListener("scroll", () => !pop.hidden && place(), true);
+}
+
+const LOGIN_PAGE = "index.html";
 const MAX_FLOOR = 2;
 const MAX_DECKS = 10;
 
@@ -331,7 +501,7 @@ function showSection(id) {
   view.classList.add("active");
   const title = $(".nav-text", btn).textContent;
   $("#pageTitle").textContent = title;
-  document.title = `${title} | Admin | Boarding House Utility & Rent Billing System`;
+  document.title = title;
   resetGatePane();
 }
 $$(".nav-btn[data-target]").forEach((btn) =>
@@ -1012,6 +1182,7 @@ function renderUserSelect() {
 }
 
 createDatePicker($("#annDate"));
+createTimePicker($("#annTime"));
 
 const readyTemplates = () => {
   const roomId = $("#billRoom").value;
@@ -1068,16 +1239,29 @@ function renderBreakdown(b) {
 
 function autofillBill(resetMessage = false) {
   const hint = $("#billHint");
+  const warn = $("#billWarn");
   const uid = $("#billUser").value;
   setAllMode(uid === ALL);
-  if (uid === ALL) { renderAllSummary(); return; }
+  if (uid === ALL) { renderAllSummary(); warn.hidden = true; return; }
   $("#billBreakdown").hidden = true;
   if (resetMessage) $("#billMessage").value = "";
   if (!uid) {
     hint.hidden = true;
+    warn.hidden = true;
     $("#billTotal").textContent = peso(0);
     return;
   }
+  
+  const existingBills = state.bills.filter((bill) => bill.userId === uid && bill.status === "unpaid");
+  if (existingBills.length > 0) {
+    const count = existingBills.length;
+    const plural = count === 1 ? "" : "s";
+    warn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.3 2 12l8.3 8.7a2 2 0 0 0 2.8 0L22 12 13.7 3.3a2 2 0 0 0-2.8 0z"/></svg><span>This tenant already has ${count} unpaid bill${plural}. Sending another may be a duplicate.</span>`;
+    warn.hidden = false;
+  } else {
+    warn.hidden = true;
+  }
+  
   const b = currentBill();
   if (!b) {
     hint.textContent = "No saved bill for this tenant yet. Set it up in Meter Bill Setup first.";

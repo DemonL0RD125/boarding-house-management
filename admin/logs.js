@@ -2,7 +2,7 @@ import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const LOGIN_PAGE = "admin/login.html";
+const LOGIN_PAGE = "admin/index.html";
 const MAX_ROWS = 300;
 
 const $ = (id) => document.getElementById(id);

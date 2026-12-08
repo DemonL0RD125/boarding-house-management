@@ -2,7 +2,7 @@ import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const LOGIN_PAGE = "admin/login.html";
+const LOGIN_PAGE = "admin/index.html";
 const EXPIRE_SECONDS = 30;
 const GATE = doc(db, "gate", "current");
 const $ = (id) => document.getElementById(id);
