@@ -217,7 +217,7 @@
               Payment History
               <span class="nav-count" id="countProofs" hidden>0</span>
             </a>
-            <a class="btn btn-ghost" href="bill-settings.html">
+            <a class="btn btn-ghost" href="bill-setup.html">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 17a9.5 9.5 0 1 1 17.4 0"/><path d="M12 16.5 15.8 11"/><circle cx="12" cy="16.5" r="1"/><path d="M12 6.5v1.5M6.6 9l1 1M17.4 9l-1 1"/></svg>
               Meter Bill Setup
             </a>
@@ -345,12 +345,8 @@
                       </select>
                     </div>
                     <div class="field">
-                      <label for="noticeTitle">Title</label>
-                      <input id="noticeTitle" maxlength="80" placeholder="Short title" autocomplete="off" />
-                    </div>
-                    <div class="field">
                       <div class="label-row">
-                        <label for="noticePrompt">Message</label>
+                        <label for="noticeTopic">Topic</label>
                         <div class="ai-tools">
                           <select id="noticeLang" aria-label="Message language">
                             <option value="English">English</option>
@@ -362,7 +358,11 @@
                           </button>
                         </div>
                       </div>
-                      <textarea id="noticePrompt" rows="5" maxlength="500" placeholder="Write the message, or describe what to say and let AI draft it.&#10;e.g. unpaid payment reminder&#10;e.g. water will be off tomorrow"></textarea>
+                      <input id="noticeTopic" maxlength="150" placeholder="e.g. Payment reminder" autocomplete="off" />
+                    </div>
+                    <div class="field">
+                      <label for="noticePrompt">Message</label>
+                      <textarea id="noticePrompt" rows="5" maxlength="500" placeholder="Write the message, or draft it with AI and edit it."></textarea>
                     </div>
                     <div class="notice-result" id="noticeResult" hidden></div>
                   </div>
@@ -377,7 +377,19 @@
                 <form id="annForm" novalidate class="ann-pane" data-pane="everyone" hidden>
                   <div class="ann-pane-body">
                     <div class="field">
-                      <label for="annTopic">Topic</label>
+                      <div class="label-row">
+                        <label for="annTopic">Topic</label>
+                        <div class="ai-tools">
+                          <select id="annLang" aria-label="Message language">
+                            <option value="English">English</option>
+                            <option value="Tagalog">Tagalog</option>
+                          </select>
+                          <button class="btn btn-ai btn-sm" type="button" id="annDraft">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
+                            Draft with AI
+                          </button>
+                        </div>
+                      </div>
                       <input id="annTopic" maxlength="150" placeholder="e.g. Monthly house meeting" autocomplete="off" />
                     </div>
 
@@ -395,23 +407,6 @@
                     <div class="field">
                       <label for="annPlace">Place <span class="optional">(optional)</span></label>
                       <input id="annPlace" maxlength="80" placeholder="e.g. Common area, ground floor" autocomplete="off" />
-                    </div>
-
-                    <div class="field">
-                      <div class="label-row">
-                        <label for="annTitle">Title</label>
-                        <div class="ai-tools">
-                          <select id="annLang" aria-label="Message language">
-                            <option value="English">English</option>
-                            <option value="Tagalog">Tagalog</option>
-                          </select>
-                          <button class="btn btn-ai btn-sm" type="button" id="annDraft">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
-                            Draft with AI
-                          </button>
-                        </div>
-                      </div>
-                      <input id="annTitle" maxlength="80" placeholder="Short title" autocomplete="off" />
                     </div>
 
                     <div class="field">

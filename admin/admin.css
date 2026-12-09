@@ -591,6 +591,7 @@ td.amount { color: var(--green); font-weight: 800; white-space: nowrap; }
 .img-card { max-width: 560px; }
 .img-card img { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #f4f5f9; }
 .ann-body { white-space: pre-line; margin: 6px 0 0; color: var(--text-soft); font-size: 14px; line-height: 1.55; }
+.ann-details { margin: 8px 0 0; padding: 8px 12px; background: var(--surface-soft); border-radius: 8px; color: var(--text-soft); font-size: 13px; line-height: 1.6; border-left: 3px solid var(--primary); }
 
 .rent-list { padding: 4px 22px 10px; }
 .rent-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px auto; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }

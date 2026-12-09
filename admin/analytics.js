@@ -175,7 +175,8 @@ function lineChart(host, labels, values, tipLabels) {
 
   const defs = document.createElementNS(svgNS, "defs");
   defs.innerHTML = `<linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#4f46e5" stop-opacity="0.18"/>
+    <stop offset="0" stop-color="#4f46e5" stop-opacity="0.28"/>
+    <stop offset="0.7" stop-color="#4f46e5" stop-opacity="0.06"/>
     <stop offset="1" stop-color="#4f46e5" stop-opacity="0"/>
   </linearGradient>`;
   svg.append(defs);
@@ -240,6 +241,11 @@ function lineChart(host, labels, values, tipLabels) {
     svg.append(c);
     return c;
   });
+  const latest = [...circles].reverse().find(Boolean);
+  if (latest) {
+    latest.classList.add("latest");
+    latest.setAttribute("r", "5.5");
+  }
 
   const tip = document.createElement("div");
   tip.className = "chart-tip";
@@ -287,7 +293,7 @@ function barChart(host, labels, values, tipLabels) {
   const W = 700, H = 280, L = 80, R = 16, T = 20, B = 40;  const n = labels.length;
   const max = niceMax(Math.max(...nums));
   const slotW = (W - L - R) / n;
-  const barW = Math.min(slotW * 0.55, 48);
+  const barW = Math.min(slotW * 0.46, n <= 3 ? 64 : 44);
   const xCenter = (i) => L + slotW * i + slotW / 2;
   const yPos = (v) => T + (H - T - B) * (1 - v / max);
   const barH = (v) => (H - T - B) * (v / max);
@@ -297,6 +303,13 @@ function barChart(host, labels, values, tipLabels) {
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Yearly income bar chart");
+
+  const defs = document.createElementNS(svgNS, "defs");
+  defs.innerHTML = `<linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#818cf8"/>
+    <stop offset="1" stop-color="#4f46e5"/>
+  </linearGradient>`;
+  svg.append(defs);
 
   for (let i = 0; i <= 4; i++) {
     const v = (max / 4) * i;
@@ -321,12 +334,22 @@ function barChart(host, labels, values, tipLabels) {
     const rect = document.createElementNS(svgNS, "rect");
     rect.setAttribute("class", "chart-bar");
     rect.setAttribute("x", (xCenter(i) - barW / 2).toFixed(1));
-    rect.setAttribute("y", yPos(v).toFixed(1));
+    rect.setAttribute("y", (v > 0 ? yPos(v) : H - B - 3).toFixed(1));
     rect.setAttribute("width", barW.toFixed(1));
-    rect.setAttribute("height", bh > 0 ? bh.toFixed(1) : "2");
-    rect.setAttribute("rx", "6");
+    rect.setAttribute("height", bh > 0 ? bh.toFixed(1) : "3");
+    rect.setAttribute("rx", "8");
     rect.dataset.i = i;
     svg.append(rect);
+
+    if (v > 0) {
+      const val = document.createElementNS(svgNS, "text");
+      val.setAttribute("class", "chart-bar-value");
+      val.setAttribute("x", xCenter(i).toFixed(1));
+      val.setAttribute("y", Math.max(16, yPos(v) - 10).toFixed(1));
+      val.setAttribute("text-anchor", "middle");
+      val.textContent = compact(v);
+      svg.append(val);
+    }
 
     const text = document.createElementNS(svgNS, "text");
     text.setAttribute("class", "chart-axis");
@@ -402,32 +425,44 @@ function renderKpis(byMonth, byYear, all) {
   monthValues.forEach((v, m) => { if (v !== null && v > 0 && (bestM < 0 || v > monthValues[bestM])) bestM = m; });
 
   $("#anStats").innerHTML = `
-    <div class="kpi-card indigo">
-      <div class="kpi-icon">${iconChart}</div>
-      <div class="kpi-label">This month</div>
-      <div class="kpi-value">${esc(peso(thisMonthAmt))}</div>
-      <div class="kpi-sub">${esc(MONTH_LONG[thisMonth])} ${thisYear}</div>
-      ${trendPill(thisMonthAmt, prevMonthAmt)}
-    </div>
-    <div class="kpi-card violet">
-      <div class="kpi-icon">${iconCal}</div>
+    <article class="kpi-card kpi-hero">
+      <div class="kpi-top">
+        <span class="kpi-icon">${iconChart}</span>
+      </div>
+      <div>
+        <div class="kpi-label">This month</div>
+        <div class="kpi-value">${esc(peso(thisMonthAmt))}</div>
+      </div>
+      <div class="kpi-meta">
+        <span class="kpi-sub">${esc(MONTH_LONG[thisMonth])} ${thisYear}</span>
+        ${trendPill(thisMonthAmt, prevMonthAmt)}
+      </div>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-icon kpi-icon-violet">${iconCal}</span>
+        ${trendPill(thisYearAmt, prevYearAmt)}
+      </div>
       <div class="kpi-label">This year</div>
       <div class="kpi-value">${esc(peso(thisYearAmt))}</div>
       <div class="kpi-sub">${thisYear}</div>
-      ${trendPill(thisYearAmt, prevYearAmt)}
-    </div>
-    <div class="kpi-card emerald">
-      <div class="kpi-icon">${iconStar}</div>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-icon kpi-icon-emerald">${iconStar}</span>
+      </div>
       <div class="kpi-label">Best month in ${selectedYear}</div>
       <div class="kpi-value">${bestM >= 0 ? esc(peso(monthValues[bestM])) : "—"}</div>
       <div class="kpi-sub">${bestM >= 0 ? esc(MONTH_LONG[bestM]) : "No income yet"}</div>
-    </div>
-    <div class="kpi-card amber">
-      <div class="kpi-icon">${iconTotal}</div>
+    </article>
+    <article class="kpi-card">
+      <div class="kpi-top">
+        <span class="kpi-icon kpi-icon-amber">${iconTotal}</span>
+      </div>
       <div class="kpi-label">All time</div>
       <div class="kpi-value">${esc(peso(all))}</div>
-      <div class="kpi-sub">Across all recorded payments</div>
-    </div>`;
+      <div class="kpi-sub">All recorded payments</div>
+    </article>`;
 }
 
 function renderYearSelect(byYear) {

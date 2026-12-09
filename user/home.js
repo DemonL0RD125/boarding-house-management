@@ -13,6 +13,22 @@ const money = (n) => "PHP " + Number(n || 0).toLocaleString("en-PH", { minimumFr
 const when = (ts) => (ts && ts.toDate ? ts.toDate().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "");
 const newest = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
 const empty = (title, text) => `<div class="empty-card"><h3>${title}</h3><p>${text}</p></div>`;
+const fmtDay = (iso) => {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("en-PH", { dateStyle: "medium" });
+};
+const fmtTime = (hhmm) => {
+  if (!hhmm) return "";
+  const [h, m] = String(hhmm).split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return "";
+  try {
+    const date = new Date(2000, 0, 1, h, m);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+  } catch (e) {
+    return "";
+  }
+};
 
 const navButtons = document.querySelectorAll(".nav-btn[data-target]");
 const views = document.querySelectorAll(".view");
@@ -80,10 +96,14 @@ const reservable = (r) => r.status === "available" || (r.status === "occupied" &
 const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [], proofs: [], announcements: [] };
 const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth.currentUser?.email || "Tenant";
 
-const tenantLine = (r) =>
-  r.tenants && r.tenants.length
-    ? `<div class="room-tenants"><strong>${r.tenants.length > 1 ? "Tenants" : "Tenant"}:</strong> ${r.tenants.map((t) => esc(t.name)).join(", ")}</div>`
-    : "";
+const tenantLine = (r) => {
+  if (!r.tenants || !r.tenants.length) return "";
+  const currentUser = auth.currentUser;
+  if (!currentUser) return "";
+  const imATenant = r.tenants.some((t) => t.uid === currentUser.uid);
+  if (!imATenant) return "";
+  return `<div class="room-tenants"><strong>${r.tenants.length > 1 ? "Tenants" : "Tenant"}:</strong> ${r.tenants.map((t) => esc(t.name)).join(", ")}</div>`;
+};
 
 const renderRooms = () => {
   const rooms = [...state.rooms]
@@ -346,8 +366,20 @@ const renderAnnouncements = () => {
   $("announceList").innerHTML = list.length
     ? list.map((a) => {
         const isNew = a.kind === "private" ? freshNotices.has(a.id) : annTime(a) > annSeen;
+        const details = [];
+        if (a.date) {
+          const formatted = fmtDay(a.date);
+          if (formatted && formatted !== a.date) details.push(`Date: ${formatted}`);
+        }
+        if (a.time) {
+          const formatted = fmtTime(a.time);
+          if (formatted) details.push(`Time: ${formatted}`);
+        }
+        if (a.place && a.place.trim()) details.push(`Place: ${esc(a.place)}`);
+        const detailsHtml = details.length ? `<div class="ann-details">${details.join("<br>")}</div>` : "";
         return `<div class="item${isNew ? " unread" : ""}"><div>
           <div class="item-title">${esc(a.title)}${a.kind === "private" ? ' <span class="new-tag">Private</span>' : ""}${isNew ? ' <span class="new-tag">New</span>' : ""}</div>
+          ${detailsHtml}
           <div class="item-sub ann-body">${esc(a.message)}</div>
           <div class="item-time">${when(a.createdAt)}</div></div></div>`;
       }).join("")

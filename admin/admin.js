@@ -1724,9 +1724,16 @@ document.addEventListener("keydown", (e) => {
 });
 
 const fmtTime = (hhmm) => {
-  const [h, m] = String(hhmm || "").split(":").map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return "";
-  return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+  if (!hhmm) return "";
+  const [h, m] = String(hhmm).split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return "";
+  try {
+    const date = new Date(2000, 0, 1, h, m);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+  } catch (e) {
+    return "";
+  }
 };
 
 function renderProofBadge() {
@@ -1737,11 +1744,24 @@ function renderProofBadge() {
 }
 
 function annItem(a) {
+  const details = [];
+  if (a.date) {
+    const formatted = fmtDay(a.date);
+    if (formatted && formatted !== a.date) details.push(`Date: ${formatted}`);
+  }
+  if (a.time) {
+    const formatted = fmtTime(a.time);
+    if (formatted) details.push(`Time: ${formatted}`);
+  }
+  if (a.place && a.place.trim()) details.push(`Place: ${esc(a.place)}`);
+  const detailsHtml = details.length ? `<p class="ann-details">${details.join("<br>")}</p>` : "";
+  
   return `
     <div class="req-item">
       <div class="avatar-initial">${esc(initials(a.title))}</div>
       <div class="req-main">
         <div class="req-title"><strong>${esc(a.title)}</strong></div>
+        ${detailsHtml}
         <p class="ann-body">${esc(a.message)}</p>
         <span class="req-meta">Posted ${esc(fmtDate(a.createdAt))}</span>
       </div>
@@ -1772,7 +1792,6 @@ $("#annDraft").addEventListener("click", async (e) => {
       place: $("#annPlace").value.trim(),
       language: $("#annLang").value,
     });
-    $("#annTitle").value = draft.title;
     $("#annMessage").value = draft.message;
     toast("Draft ready. Review and edit it before posting.", "success");
   } catch (err) {
@@ -1786,9 +1805,9 @@ $("#annDraft").addEventListener("click", async (e) => {
 
 $("#annForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const title = $("#annTitle").value.trim();
+  const topic = $("#annTopic").value.trim();
   const message = $("#annMessage").value.trim();
-  if (!title || !message) return toast("Add a title and a message first.", "error");
+  if (!topic || !message) return toast("Add a topic and a message first.", "error");
   const ok = await confirmDialog({
     title: "Post announcement?",
     text: "Every tenant will be able to read it on their Announcements page.",
@@ -1796,7 +1815,19 @@ $("#annForm").addEventListener("submit", async (e) => {
   });
   if (!ok) return;
   await run($("#annSubmit"), async () => {
-    await addDoc(collection(db, "announcements"), { title, message, createdAt: serverTimestamp(), sentBy: adminEmail });
+    const annData = { 
+      title: topic, 
+      message, 
+      createdAt: serverTimestamp(), 
+      sentBy: adminEmail 
+    };
+    const date = $("#annDate").value;
+    const time = $("#annTime").value;
+    const place = $("#annPlace").value.trim();
+    if (date) annData.date = date;
+    if (time) annData.time = time;
+    if (place) annData.place = place;
+    await addDoc(collection(db, "announcements"), annData);
     $("#annForm").reset();
     toast("Announcement posted.", "success");
   });
@@ -1984,9 +2015,9 @@ function renderNoticeRecipients() {
 $("#noticeDraft").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   const uid = $("#noticeRecipient").value;
-  const prompt = $("#noticePrompt").value.trim();
+  const topic = $("#noticeTopic").value.trim();
   if (!uid) return toast("Select a tenant first.", "error");
-  if (!prompt) return toast("Describe what to say so AI can draft it.", "error");
+  if (!topic) return toast("Enter a topic first.", "error");
   const tenant = state.users.find((u) => uidOf(u) === uid);
   const original = btn.innerHTML;
   btn.disabled = true;
@@ -1994,7 +2025,7 @@ $("#noticeDraft").addEventListener("click", async (e) => {
   try {
     const lang = $("#noticeLang").value;
     const today = todayIso();
-    const plan = await interpretNotice({ prompt, rooms: state.rooms.map((r) => r.name), today });
+    const plan = await interpretNotice({ prompt: topic, rooms: state.rooms.map((r) => r.name), today });
     plan.language = lang;
     plan.labels = lang === "Tagalog"
       ? { hello: "Kumusta", amount: "Halagang dapat bayaran", due: "Takdang petsa", days: (n) => `Araw na lampas: ${n}`, date: "Petsa", overdueTitle: "Paalala sa bayad", upcomingTitle: "Malapit na ang bayad", customTitle: "Abiso", overdueIntro: "Ayon sa aming tala, lampas na sa takdang petsa ang iyong singil.", upcomingIntro: "Paalala lamang na malapit na ang takdang petsa ng iyong buwanang bayad.", customIntro: "Pakibasa po ang abiso mula sa pamunuan ng boarding house.", closing: "Salamat po!" }
@@ -2005,7 +2036,6 @@ $("#noticeDraft").addEventListener("click", async (e) => {
     const overdue = owed.some((b) => b.dueDate && b.dueDate < today);
     const row = { uid, name: tenant ? displayName(tenant) : "", amount, due, overdue };
     const drafted = noticeText(plan, row, today);
-    if (!$("#noticeTitle").value.trim()) $("#noticeTitle").value = plan.title;
     $("#noticePrompt").value = drafted;
     toast("Draft ready. Review and edit it before sending.", "success");
   } catch (err) {
@@ -2020,22 +2050,22 @@ $("#noticeDraft").addEventListener("click", async (e) => {
 $("#noticeForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const uid = $("#noticeRecipient").value;
-  const title = $("#noticeTitle").value.trim();
+  const topic = $("#noticeTopic").value.trim();
   const message = $("#noticePrompt").value.trim();
   if (!uid) return toast("Select a tenant to send to.", "error");
-  if (!title) return toast("Add a title.", "error");
+  if (!topic) return toast("Add a topic.", "error");
   if (!message) return toast("Write a message.", "error");
   const tenant = state.users.find((u) => uidOf(u) === uid);
   if (!tenant) return toast("Tenant not found.", "error");
   await run($("#noticeSubmit"), async () => {
     const batch = writeBatch(db);
-    queueNotification(batch, uid, title, message, "notice", { noticeKind: "custom" });
+    queueNotification(batch, uid, topic, message, "notice", { noticeKind: "custom" });
     await batch.commit();
     await addDoc(collection(db, "noticeLogs"), {
       prompt: message,
       kind: "custom",
       audience: "tenants",
-      title,
+      title: topic,
       count: 1,
       recipients: [displayName(tenant)],
       createdAt: serverTimestamp(),
@@ -2045,7 +2075,7 @@ $("#noticeForm").addEventListener("submit", async (e) => {
     box.className = "notice-result ok";
     box.innerHTML = `<strong>Sent to ${esc(displayName(tenant))}</strong>${esc(message.slice(0, 120))}${message.length > 120 ? "…" : ""}`;
     box.hidden = false;
-    $("#noticeTitle").value = "";
+    $("#noticeTopic").value = "";
     $("#noticePrompt").value = "";
     $("#noticeRecipient").value = "";
     toast(`Notice sent to ${displayName(tenant)}.`, "success");

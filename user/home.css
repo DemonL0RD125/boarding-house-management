@@ -14,6 +14,13 @@
   --primary-soft: #eef0ff;
   --primary-ring: rgba(79, 70, 229, 0.22);
 
+  --green: #15803d;
+  --green-soft: #e8f8ee;
+  --amber: #b45309;
+  --amber-soft: #fff4dc;
+  --rose: #be123c;
+  --rose-soft: #ffe9ee;
+
   --sidebar-w: 272px;
   --topbar-h: 76px;
   --radius: 14px;
@@ -522,11 +529,10 @@ svg {
 .amount { font-size: 17px; font-weight: 800; }
 
 .badge { flex-shrink: 0; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--surface-soft); color: var(--text-soft); }
-.badge.available, .badge.confirmed, .badge.paid { background: #dcfce7; color: #15803d; }
-.badge.occupied, .badge.unpaid { background: #fee2e2; color: #b91c1c; }
-.badge.reserved, .badge.pending { background: #fef3c7; color: #b45309; }
-.badge.maintenance { background: #e0e7ff; color: #3730a3; }
-.badge.rejected { background: #f1f5f9; color: #475569; }
+.badge.available, .badge.confirmed, .badge.paid { background: var(--green-soft); color: var(--green); }
+.badge.occupied { background: var(--primary-soft); color: var(--primary-dark); }
+.badge.reserved, .badge.pending, .badge.unpaid { background: var(--amber-soft); color: var(--amber); }
+.badge.maintenance, .badge.rejected { background: var(--rose-soft); color: var(--rose); }
 
 .profile-img.is-icon { background: var(--primary-soft); }
 
@@ -623,3 +629,4 @@ svg {
 .btn[hidden] { display: none; }
 .bill-foot-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .ann-body { white-space: pre-line; }
+.ann-details { margin: 8px 0 0; padding: 8px 12px; background: var(--surface-soft); border-radius: 8px; color: var(--text-soft); font-size: 13px; line-height: 1.6; border-left: 3px solid var(--primary); }
