@@ -28,12 +28,13 @@
   </div>
 
   <div class="app">
+
     <div class="main">
 
       <header class="topbar">
         <div class="topbar-left">
-          <a class="back-btn" href="admin.html#manage-rooms" aria-label="Back to Admin">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <a class="back-btn" href="admin.html#user-bills" aria-label="Back to User Bills" title="Back to User Bills">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </a>
           <div class="page-heading">
             <span class="crumb">Admin</span>
@@ -62,36 +63,43 @@
 
       <main class="content">
 
-        <div class="kpi-row" id="anStats"></div>
-
-        <div class="charts-grid">
-
-          <div class="panel chart-panel">
-            <div class="panel-head">
-              <div class="panel-head-left">
-                <h3>Monthly Income</h3>
-                <span class="panel-sub" id="monthSubtitle"></span>
-              </div>
-              <div class="panel-head-right">
-                <select id="yearSelect" class="year-select" aria-label="Year"></select>
-              </div>
+        <section class="view active">
+          <div class="view-head view-head-row">
+            <div>
+              <h2>Income Analytics</h2>
+              <p>View income trends, monthly and yearly revenue data.</p>
             </div>
-            <div class="chart-wrap" id="monthChart"></div>
+            <div class="head-actions">
+              <a class="btn btn-ghost" href="payment-history.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+                Payment History
+                <span class="nav-count" id="countProofs" hidden>0</span>
+              </a>
+            </div>
           </div>
 
-          <div class="panel chart-panel">
-            <div class="panel-head">
-              <div class="panel-head-left">
+          <div class="stats stats-4" id="anStats"></div>
+
+          <div class="charts-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Monthly Income</h3>
+                <span class="panel-sub" id="monthSubtitle"></span>
+                <select id="yearSelect" class="year-select" aria-label="Year"></select>
+              </div>
+              <div class="chart-wrap" id="monthChart"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
                 <h3>Yearly Overview</h3>
                 <span class="panel-sub" id="yearSubtitle"></span>
               </div>
+              <div class="chart-wrap" id="yearChart"></div>
             </div>
-            <div class="chart-wrap" id="yearChart"></div>
           </div>
 
-        </div>
-
-
+        </section>
 
       </main>
     </div>

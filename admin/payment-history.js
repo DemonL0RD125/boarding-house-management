@@ -258,7 +258,6 @@ function renderProofs() {
   $("#proofList").innerHTML = pending.length
     ? pending.map(proofItem).join("")
     : emptyRow("Nothing to review", "New payment proofs from tenants will show up here.");
-  renderStats();
   refreshDetail();
 }
 
@@ -281,15 +280,6 @@ function renderPayments() {
            .join("")}</tbody>
        </table></div>`
     : emptyRow("No payments yet", "Payments will be recorded here when bills are paid.", ICON.card);
-  renderStats();
-}
-
-function renderStats() {
-  const total = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  $("#paymentStats").innerHTML =
-    statCard("Total collected", peso(total)) +
-    statCard("Payments", payments.length) +
-    statCard("Proofs to review", proofs.filter(isPending).length);
 }
 
 async function decideProof(id, decision) {

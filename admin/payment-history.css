@@ -1,13 +1,30 @@
 @import url("admin.css");
 
 .main { margin-left: 0; }
-.topbar-left { gap: 14px; }
+.topbar { padding-left: 40px; padding-right: 40px; }
+.topbar-left { gap: 12px; }
+
+.back-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  color: var(--text-soft);
+  flex-shrink: 0;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease);
+}
+.back-btn:hover { background: var(--surface-soft); color: var(--text); }
+.back-btn svg { width: 18px; height: 18px; }
 .content { display: flex; justify-content: center; }
 .view { width: 100%; max-width: 1100px; }
 
 .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 @media (max-width: 640px) {
+  .topbar { padding-left: 16px; padding-right: 16px; }
   .stats-3 { grid-template-columns: 1fr; }
 }
 
