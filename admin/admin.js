@@ -405,7 +405,7 @@ const ICON = {
 const DEFAULT_AVATAR =
   "data:image/svg+xml;utf8," +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#eef0ff"/><circle cx="32" cy="25" r="11" fill="#818cf8"/><path d="M10 60c2-13 12-20 22-20s20 7 22 20z" fill="#818cf8"/></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e6f0ff"/><circle cx="32" cy="25" r="11" fill="#2dd4bf"/><path d="M10 60c2-13 12-20 22-20s20 7 22 20z" fill="#2dd4bf"/></svg>`
   );
 
 function toast(message, type = "info") {

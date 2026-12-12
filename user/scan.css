@@ -95,7 +95,7 @@ body {
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 20px;
-  background: #0f1226;
+  background: #132238;
 }
 
 .scan-cam[hidden] {
@@ -113,6 +113,6 @@ body {
   inset: 18%;
   border: 3px solid rgba(255, 255, 255, 0.9);
   border-radius: 18px;
-  box-shadow: 0 0 0 999px rgba(15, 18, 38, 0.35);
+  box-shadow: 0 0 0 999px rgba(16, 38, 63, 0.35);
   pointer-events: none;
 }

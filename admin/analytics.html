@@ -33,17 +33,21 @@
 
       <header class="topbar">
         <div class="topbar-left">
-          <a class="btn btn-ghost btn-sm" href="admin.html#user-bills">
+          <a class="btn btn-ghost btn-sm" href="admin.html#user-bills" aria-label="Back to User Bills">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-            User Bills
+            <span class="btn-label">User Bills</span>
           </a>
           <div class="page-heading">
             <h1>Income Analytics</h1>
-            <p>View income trends, monthly and yearly revenue data.</p>
           </div>
         </div>
 
         <div class="topbar-right">
+          <a class="btn btn-ghost" href="payment-history.html" aria-label="Payment History">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+            <span class="btn-label">Payment History</span>
+            <span class="nav-count" id="countProofs" hidden>0</span>
+          </a>
           <div class="profile-wrap">
             <button class="profile-link" id="profileBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Account">
               <img id="profileImg" class="profile-img" alt="Admin profile picture" />
@@ -65,16 +69,6 @@
       <main class="content">
 
         <section class="view active">
-          <div class="view-head view-head-row">
-            <div class="head-actions">
-              <a class="btn btn-ghost" href="payment-history.html">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-                Payment History
-                <span class="nav-count" id="countProofs" hidden>0</span>
-              </a>
-            </div>
-          </div>
-
           <div class="stats stats-4" id="anStats"></div>
 
           <div class="charts-grid">

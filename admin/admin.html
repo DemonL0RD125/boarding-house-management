@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
   <title>Manage Room</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,6 +13,7 @@
   <link rel="stylesheet" href="admin.css" />
 </head>
 <body>
+  <a class="skip-link" href="#content">Skip to content</a>
 
   <div class="gate" id="gate">
     <div class="gate-card">
@@ -19,7 +21,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       </div>
       <h2 id="gateTitle">Checking access…</h2>
-      <p id="gateText">Please wait a moment.</p>
+      <p id="gateText" aria-live="polite">Please wait a moment.</p>
       <div class="gate-actions" id="gateActions" hidden>
         <a class="btn btn-primary" id="gateLogin" href="../index.html">Go to login</a>
         <button class="btn btn-ghost" id="gateSignOut" type="button" hidden>Sign out</button>
@@ -48,7 +50,7 @@
 
       <nav class="nav">
         <button class="nav-btn active" data-target="manage-rooms" type="button">
-          <span class="nav-icon">
+          <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 21V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14" />
               <path d="M15 11h4a2 2 0 0 1 2 2v8" />
@@ -61,7 +63,7 @@
         </button>
 
         <button class="nav-btn" data-target="repair-request" type="button">
-          <span class="nav-icon">
+          <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
             </svg>
@@ -71,7 +73,7 @@
         </button>
 
         <button class="nav-btn" data-target="user-bills" type="button">
-          <span class="nav-icon">
+          <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" />
               <path d="M9 8h6M9 12h6" />
@@ -81,12 +83,12 @@
         </button>
 
         <button class="nav-btn" data-target="announcements" type="button">
-          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/></svg></span>
+          <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/></svg></span>
           <span class="nav-text">Announcement</span>
         </button>
 
         <button class="nav-btn" data-target="gate-log" type="button">
-          <span class="nav-icon">
+          <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" />
               <path d="M10 17l5-5-5-5" />
@@ -112,12 +114,13 @@
 
       <header class="topbar">
         <div class="topbar-left">
-          <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu">
+          <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu" aria-controls="sidebar">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M4 7h16M4 12h16M4 17h10" />
             </svg>
           </button>
           <div class="page-heading">
+            <span class="crumb">Admin panel</span>
             <h1 id="pageTitle">Manage Room</h1>
             <p id="pageDesc">Add or remove rooms, set their status and handle reservations.</p>
           </div>
@@ -142,18 +145,9 @@
         </div>
       </header>
 
-      <main class="content">
+      <main class="content" id="content" tabindex="-1">
 
         <section class="view active" id="manage-rooms">
-          <div class="view-head view-head-row">
-            <div class="head-actions">
-              <button class="btn btn-primary" id="addRoomBtn" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                Add Room
-              </button>
-            </div>
-          </div>
-
           <div class="stats" id="roomStats"></div>
 
           <div class="panel" id="reservationPanel">
@@ -166,10 +160,16 @@
 
           <div class="toolbar">
             <h3>All Rooms</h3>
+            <div class="head-actions">
             <div class="chips" id="floorFilter">
               <button class="chip active" data-floor="all" type="button">All</button>
               <button class="chip" data-floor="1" type="button">1st Floor</button>
               <button class="chip" data-floor="2" type="button">2nd Floor</button>
+            </div>
+              <button class="btn btn-primary" id="addRoomBtn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                Add Room
+              </button>
             </div>
           </div>
 
@@ -434,7 +434,7 @@
 
   <div class="modal" id="roomModal" hidden>
     <div class="modal-backdrop" data-close></div>
-    <form class="modal-card" id="roomForm" novalidate>
+    <form class="modal-card" id="roomForm" role="dialog" aria-modal="true" aria-label="Add room" novalidate>
       <div class="modal-head">
         <div>
           <h3>Add Room</h3>
@@ -506,7 +506,7 @@
 
   <div class="modal" id="tenantModal" hidden>
     <div class="modal-backdrop" data-close></div>
-    <div class="modal-card" role="dialog" aria-labelledby="tenantTitle">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tenantTitle">
       <div class="modal-head">
         <div>
           <h3 id="tenantTitle">Room</h3>
@@ -525,7 +525,7 @@
 
   <div class="modal" id="confirmModal" hidden>
     <div class="modal-backdrop" data-close></div>
-    <div class="modal-card modal-sm" role="alertdialog" aria-labelledby="confirmTitle">
+    <div class="modal-card modal-sm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
       <h3 id="confirmTitle">Are you sure?</h3>
       <p class="confirm-text" id="confirmText"></p>
       <div class="modal-foot">
