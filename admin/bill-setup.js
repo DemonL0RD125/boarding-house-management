@@ -535,6 +535,11 @@ const localMonth = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
+const nextMonth = (m) => {
+  const [y, mo] = String(m).split("-").map(Number);
+  const d = new Date(y, mo, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
 const monthLabel = (m) => {
   const [y, mo] = String(m).split("-").map(Number);
   return y && mo ? new Date(y, mo - 1, 1).toLocaleDateString("en-PH", { month: "long", year: "numeric" }) : String(m);
@@ -570,10 +575,11 @@ const ratesOf = () => {
 };
 const roomsSorted = () =>
   [...rooms].sort((a, b) => (a.floor - b.floor) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
-const lastReading = (roomId, beforeMonth) =>
+const lastReading = (beforeMonth) =>
   readings
-    .filter((r) => r.roomId === roomId && (!beforeMonth || String(r.month) < beforeMonth))
+    .filter((r) => !beforeMonth || String(r.month) < beforeMonth)
     .sort((a, b) => String(b.month).localeCompare(String(a.month)) || toMs(b.createdAt) - toMs(a.createdAt))[0];
+const eligibleRooms = () => roomsSorted().filter((r) => billableTenants(r).length && Number(r.rent) > 0);
 
 function renderRates() {
   const { electric, water } = ratesOf();
@@ -597,44 +603,20 @@ $("#rateForm").addEventListener("submit", async (e) => {
   });
 });
 
-function renderReadingRooms() {
-  const sel = $("#mrRoom");
-  const prev = sel.value;
-  const list = roomsSorted();
-  sel.innerHTML =
-    `<option value="">All rooms</option>` +
-    list.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
-  if (prev && list.some((r) => r.id === prev)) sel.value = prev;
-}
-
 function calcReading() {
-  const room = rooms.find((r) => r.id === $("#mrRoom").value);
-  const allRooms = !$("#mrRoom").value;
   const { electric, water } = ratesOf();
   const ep = readNum("mrElecPrev"), ec = readNum("mrElecCurr"), wp = readNum("mrWaterPrev"), wc = readNum("mrWaterCurr");
   const ready = [ep, ec, wp, wc].every(Number.isFinite);
   const eu = ready ? round2(ec - ep) : 0;
   const wu = ready ? round2(wc - wp) : 0;
-  const rent = Number(room?.rent) || 0;
   const eCost = round2(Math.max(0, eu) * electric);
   const wCost = round2(Math.max(0, wu) * water);
-  const total = round2(rent + eCost + wCost);
-  const tenants = room ? billableTenants(room) : [];
   let problem = "";
-  if (allRooms) {
-    if (!(electric > 0 && water > 0)) problem = "Save the electricity and water rates first.";
-    else if (!ready) problem = "Enter all four meter readings.";
-    else if (eu < 0 || wu < 0) problem = "A current reading can't be lower than the previous one.";
-    else if (!roomsSorted().some((r) => billableTenants(r).length && Number(r.rent) > 0)) problem = "No room has both rent set and tenants assigned.";
-  } else {
-    if (!room) problem = "Choose a room.";
-    else if (!(rent > 0)) problem = `Set the rent for ${room.name} in Manage Rooms first.`;
-    else if (!(electric > 0 && water > 0)) problem = "Save the electricity and water rates first.";
-    else if (!ready) problem = "Enter all four meter readings.";
-    else if (eu < 0 || wu < 0) problem = "A current reading can't be lower than the previous one.";
-    else if (!tenants.length) problem = `${room.name} has no tenants to bill.`;
-  }
-  return { room, allRooms, ep, ec, wp, wc, eu, wu, rent, eCost, wCost, total, tenants, electric, water, problem };
+  if (!(electric > 0 && water > 0)) problem = "Save the electricity and water rates first.";
+  else if (!ready) problem = "Enter all four meter readings.";
+  else if (eu < 0 || wu < 0) problem = "A current reading can't be lower than the previous one.";
+  else if (!eligibleRooms().length) problem = "No room has both rent set and tenants assigned.";
+  return { ep, ec, wp, wc, eu, wu, eCost, wCost, electric, water, problem };
 }
 
 function sharesOf(c) {
@@ -647,51 +629,23 @@ function sharesOf(c) {
 function renderCalc() {
   const c = calcReading();
   const box = $("#mrCalc");
-  if (c.allRooms) {
-    if (!c.problem && c.eu >= 0 && c.wu >= 0 && c.electric > 0 && c.water > 0) {
-      const eligible = roomsSorted().filter((r) => billableTenants(r).length && Number(r.rent) > 0);
-      const line = (label, value) => `<div class="calc-line"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
-      box.innerHTML =
-        line(`Electricity · ${c.eu} kWh × ${peso(c.electric)}`, peso(c.eCost)) +
-        line(`Water · ${c.wu} m³ × ${peso(c.water)}`, peso(c.wCost)) +
-        `<span class="calc-note">Each room's own rent is added. Applies to ${eligible.length} room${eligible.length === 1 ? "" : "s"}.</span>`;
-    } else {
-      box.innerHTML = `<span class="calc-note">${esc(c.problem || "Enter readings to preview the bill.")}</span>`;
-    }
-    return;
-  }
-  if (!c.room) {
-    box.innerHTML = `<span class="calc-note">The bill will be worked out here.</span>`;
-    return;
-  }
   const line = (label, value) => `<div class="calc-line"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
-  const shares = sharesOf(c);
+  if (c.problem) {
+    box.innerHTML = `<span class="calc-note">${esc(c.problem)}</span>`;
+    return;
+  }
+  const rooms = eligibleRooms();
   box.innerHTML =
     line(`Electricity · ${c.eu} kWh × ${peso(c.electric)}`, peso(c.eCost)) +
     line(`Water · ${c.wu} m³ × ${peso(c.water)}`, peso(c.wCost)) +
-    line("Rent (from Manage Rooms)", peso(c.rent)) +
-    `<div class="calc-line calc-total"><span>Room total</span><strong>${esc(peso(c.total))}</strong></div>` +
-    (shares.length
-      ? `<span class="calc-note">Divided by ${shares.length} tenant${shares.length === 1 ? "" : "s"}:</span>` +
-        shares.map((s) => line(s.tenant.name, peso(s.total))).join("")
-      : "") +
-    (c.problem ? `<span class="calc-note">${esc(c.problem)}</span>` : "");
+    `<span class="calc-note">Every room gets the same usage plus its own rent, divided among its tenants. Applies to ${rooms.length} room${rooms.length === 1 ? "" : "s"}:</span>` +
+    rooms.map((r) => line(`${r.name} · ${billableTenants(r).length} tenant${billableTenants(r).length === 1 ? "" : "s"}`, peso(round2((Number(r.rent) || 0) + c.eCost + c.wCost)))).join("");
 }
 
 function fillPrevious() {
-  const allRooms = !$("#mrRoom").value;
-  const room = rooms.find((r) => r.id === $("#mrRoom").value);
   const month = $("#mrMonth").value;
-  if (allRooms) {
-    $("#mrElecPrev").value = "";
-    $("#mrWaterPrev").value = "";
-    $("#mrElecCurr").value = "";
-    $("#mrWaterCurr").value = "";
-    renderCalc();
-    return;
-  }
-  const existing = room && month ? readings.find((r) => r.roomId === room.id && r.month === month) : null;
-  const last = room ? lastReading(room.id, month) : null;
+  const existing = month ? readings.find((r) => r.month === month) : null;
+  const last = lastReading(month);
   if (existing) {
     $("#mrElecPrev").value = existing.electricPrev;
     $("#mrElecCurr").value = existing.electricCurr;
@@ -707,7 +661,6 @@ function fillPrevious() {
   renderCalc();
 }
 
-$("#mrRoom").addEventListener("change", fillPrevious);
 $("#mrMonth").addEventListener("change", fillPrevious);
 ["mrElecPrev", "mrElecCurr", "mrWaterPrev", "mrWaterCurr"].forEach((id) => $(`#${id}`).addEventListener("input", renderCalc));
 
@@ -721,120 +674,56 @@ $("#readingForm").addEventListener("submit", async (e) => {
   const month = $("#mrMonth").value;
   const due = $("#mrDue").value;
 
-  if (c.allRooms) {
-    if (!(c.electric > 0 && c.water > 0)) return showErr("Save the electricity and water rates first.");
-    const ep = readNum("mrElecPrev"), ec = readNum("mrElecCurr"), wp = readNum("mrWaterPrev"), wc = readNum("mrWaterCurr");
-    if (![ep, ec, wp, wc].every(Number.isFinite)) return showErr("Enter all four meter readings.");
-    const eu = round2(ec - ep), wu = round2(wc - wp);
-    if (eu < 0 || wu < 0) return showErr("A current reading can't be lower than the previous one.");
-    if (!month) return showErr("Choose the month of this bill.");
-    if (!due) return showErr("Choose the due date of this bill.");
-
-    const eCost = round2(eu * c.electric), wCost = round2(wu * c.water);
-    const eligible = [], skipped = [];
-    for (const room of roomsSorted()) {
-      const tenants = billableTenants(room);
-      const rent = Number(room.rent) || 0;
-      if (!(rent > 0)) skipped.push(`${room.name} (no rent set)`);
-      else if (!tenants.length) skipped.push(`${room.name} (no tenants)`);
-      else eligible.push({ room, tenants, rent });
-    }
-    if (!eligible.length) return showErr("No room is ready. Set rent and add tenants first.");
-
-    const people = eligible.reduce((n, x) => n + x.tenants.length, 0);
-    const ok = await confirmDialog({
-      title: `Apply to ${eligible.length} room${eligible.length === 1 ? "" : "s"}?`,
-      text: `Every room gets ${eu} kWh and ${wu} m³ for ${monthLabel(month)}, with its own rent, divided among its tenants (${people} in total).${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""} Existing saved bills for this month are replaced.`,
-      okLabel: "Apply",
-    });
-    if (!ok) return;
-
-    await run($("#mrSubmit"), async () => {
-      const batch = writeBatch(db);
-      const note = `${monthLabel(month)}: electricity ${eu} kWh, water ${wu} m³`;
-      for (const { room, tenants, rent } of eligible) {
-        const last = lastReading(room.id, month);
-        const existing = readings.find((r) => r.roomId === room.id && r.month === month);
-        const prevE = last ? Number(last.electricCurr) || 0 : 0;
-        const prevW = last ? Number(last.waterCurr) || 0 : 0;
-        const roomC = { rent, wCost, eCost, tenants };
-        const total = round2(rent + eCost + wCost);
-        const readingRef = existing ? doc(db, "meterReadings", existing.id) : doc(collection(db, "meterReadings"));
-        batch.set(readingRef, {
-          roomId: room.id, roomName: room.name, month,
-          electricPrev: prevE, electricCurr: round2(prevE + eu), electricUsed: eu, electricRate: c.electric, electricCost: eCost,
-          waterPrev: prevW, waterCurr: round2(prevW + wu), waterUsed: wu, waterRate: c.water, waterCost: wCost,
-          rent, total, dueDate: due || "",
-          tenants: tenants.map((t) => ({ uid: t.uid, name: t.name })),
-          createdAt: existing?.createdAt || serverTimestamp(), updatedAt: serverTimestamp(), createdBy: adminEmail,
-        });
-        for (const s of sharesOf(roomC)) {
-          batch.set(doc(db, "billTemplates", s.tenant.uid), {
-            userId: s.tenant.uid, userName: s.tenant.name, roomId: room.id, roomName: room.name, month,
-            rent: s.rent, water: s.water, electricity: s.electricity, other: 0, total: s.total,
-            dueDate: due || "", note, readingId: readingRef.id, sent: false,
-            updatedAt: serverTimestamp(), updatedBy: adminEmail,
-          });
-        }
-      }
-      await batch.commit();
-      toast(`Applied to ${eligible.length} room${eligible.length === 1 ? "" : "s"} (${people} tenants).`, "success");
-      $("#readingForm").reset();
-      $("#mrMonth").value = localMonth();
-      renderReadingRooms();
-      fillPrevious();
-    });
-    return;
-  }
-
   if (c.problem) return showErr(c.problem);
   if (!month) return showErr("Choose the month of this bill.");
   if (!due) return showErr("Choose the due date of this bill.");
 
-  const existing = readings.find((r) => r.roomId === c.room.id && r.month === month);
-  const count = c.tenants.length;
+  const eligible = eligibleRooms().map((room) => ({ room, tenants: billableTenants(room), rent: Number(room.rent) || 0 }));
+  const skipped = roomsSorted()
+    .filter((r) => !eligible.some((x) => x.room.id === r.id))
+    .map((r) => `${r.name} (${Number(r.rent) > 0 ? "no tenants" : "no rent set"})`);
+  const people = eligible.reduce((n, x) => n + x.tenants.length, 0);
+
   const ok = await confirmDialog({
-    title: `Save settings for ${c.room.name}?`,
-    text: `${existing ? `This replaces what was saved for ${monthLabel(month)}. ` : ""}Room total ${peso(c.total)} will be divided among ${count} tenant${count === 1 ? "" : "s"}. Their shares will fill in automatically on User Bills.`,
-    okLabel: "Save",
+    title: `Apply to ${eligible.length} room${eligible.length === 1 ? "" : "s"}?`,
+    text: `Every room gets ${c.eu} kWh and ${c.wu} m³ for ${monthLabel(month)}, with its own rent, divided among its tenants (${people} in total).${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""} Existing saved bills for this month are replaced.`,
+    okLabel: "Apply",
   });
   if (!ok) return;
 
   await run($("#mrSubmit"), async () => {
-    const shares = sharesOf(c);
-    const note = `${monthLabel(month)}: electricity ${c.eu} kWh, water ${c.wu} m³`;
     const batch = writeBatch(db);
-    const readingRef = existing ? doc(db, "meterReadings", existing.id) : doc(collection(db, "meterReadings"));
-    batch.set(readingRef, {
-      roomId: c.room.id, roomName: c.room.name, month,
-      electricPrev: c.ep, electricCurr: c.ec, electricUsed: c.eu, electricRate: c.electric, electricCost: c.eCost,
-      waterPrev: c.wp, waterCurr: c.wc, waterUsed: c.wu, waterRate: c.water, waterCost: c.wCost,
-      rent: c.rent, total: c.total, dueDate: due || "",
-      tenants: c.tenants.map((t) => ({ uid: t.uid, name: t.name })),
-      createdAt: existing?.createdAt || serverTimestamp(), updatedAt: serverTimestamp(), createdBy: adminEmail,
-    });
-    for (const s of shares) {
-      batch.set(doc(db, "billTemplates", s.tenant.uid), {
-        userId: s.tenant.uid,
-        userName: s.tenant.name,
-        roomId: c.room.id,
-        roomName: c.room.name,
-        month,
-        rent: s.rent, water: s.water, electricity: s.electricity, other: 0, total: s.total,
-        dueDate: due || "",
-        note,
-        readingId: readingRef.id,
-        sent: false,
-        updatedAt: serverTimestamp(),
-        updatedBy: adminEmail,
+    const note = `${monthLabel(month)}: electricity ${c.eu} kWh, water ${c.wu} m³`;
+    for (const { room, tenants, rent } of eligible) {
+      const existing = readings.find((r) => r.roomId === room.id && r.month === month);
+      const total = round2(rent + c.eCost + c.wCost);
+      const readingRef = existing ? doc(db, "meterReadings", existing.id) : doc(collection(db, "meterReadings"));
+      batch.set(readingRef, {
+        roomId: room.id, roomName: room.name, month,
+        electricPrev: c.ep, electricCurr: c.ec, electricUsed: c.eu, electricRate: c.electric, electricCost: c.eCost,
+        waterPrev: c.wp, waterCurr: c.wc, waterUsed: c.wu, waterRate: c.water, waterCost: c.wCost,
+        rent, total, dueDate: due,
+        tenants: tenants.map((t) => ({ uid: t.uid, name: t.name })),
+        createdAt: existing?.createdAt || serverTimestamp(), updatedAt: serverTimestamp(), createdBy: adminEmail,
       });
+      for (const s of sharesOf({ rent, wCost: c.wCost, eCost: c.eCost, tenants })) {
+        batch.set(doc(db, "billTemplates", s.tenant.uid), {
+          userId: s.tenant.uid, userName: s.tenant.name, roomId: room.id, roomName: room.name, month,
+          rent: s.rent, water: s.water, electricity: s.electricity, other: 0, total: s.total,
+          dueDate: due, note, readingId: readingRef.id, sent: false,
+          updatedAt: serverTimestamp(), updatedBy: adminEmail,
+        });
+      }
     }
     await batch.commit();
-    toast(`Saved. ${count} tenant${count === 1 ? "" : "s"} in ${c.room.name} will be filled in on User Bills.`, "success");
-    $("#readingForm").reset();
-    $("#mrMonth").value = localMonth();
-    renderReadingRooms();
-    fillPrevious();
+    toast(`Applied to ${eligible.length} room${eligible.length === 1 ? "" : "s"} (${people} tenants).`, "success");
+    $("#mrMonth").value = nextMonth(month);
+    $("#mrDue").value = "";
+    $("#mrElecPrev").value = c.ec;
+    $("#mrWaterPrev").value = c.wc;
+    $("#mrElecCurr").value = "";
+    $("#mrWaterCurr").value = "";
+    renderCalc();
   });
 });
 
@@ -882,10 +771,14 @@ function startPage() {
   createDatePicker($("#mrDue"));
   createMonthPicker($("#mrMonth"));
   $("#mrMonth").value = localMonth();
-  renderRates(); renderReadingRooms(); renderTemplates(); renderReadings();
+  renderRates(); renderTemplates(); renderReadings();
   fillPrevious();
-  listen("rooms", (items) => { rooms = items; renderReadingRooms(); renderCalc(); });
+  listen("rooms", (items) => { rooms = items; renderCalc(); });
   listen("settings", (items) => { settings = items; renderRates(); });
-  listen("meterReadings", (items) => { readings = items; renderReadings(); });
+  listen("meterReadings", (items) => {
+    readings = items;
+    renderReadings();
+    if (!$("#mrElecCurr").value && !$("#mrWaterCurr").value) fillPrevious();
+  });
   listen("billTemplates", (items) => { templates = items; renderTemplates(); });
 }

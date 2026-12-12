@@ -502,6 +502,16 @@ function showSection(id) {
   const title = $(".nav-text", btn).textContent;
   $("#pageTitle").textContent = title;
   document.title = title;
+  
+  const descriptions = {
+    "manage-rooms": "Add or remove rooms, set their status and handle reservations.",
+    "repair-request": "Confirm or reject repair requests sent by tenants. Handled requests move to Request History.",
+    "user-bills": "Pick a tenant and the bill fills in from Meter Bill Setup. Review it and send.",
+    "announcements": "Send private notices to individual tenants or post public announcements.",
+    "gate-log": "Who timed in and out of the boarding house, and when. Click a tenant to see their time monitoring."
+  };
+  $("#pageDesc").textContent = descriptions[id] || "";
+  
   resetGatePane();
 }
 $$(".nav-btn[data-target]").forEach((btn) =>
@@ -1737,8 +1747,9 @@ const fmtTime = (hhmm) => {
 };
 
 function renderProofBadge() {
-  const n = state.proofs.filter(isPending).length;
   const badge = $("#countProofs");
+  if (!badge) return;
+  const n = state.proofs.filter(isPending).length;
   badge.textContent = n;
   badge.hidden = !n;
 }

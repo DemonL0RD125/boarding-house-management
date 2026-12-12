@@ -118,8 +118,8 @@
             </svg>
           </button>
           <div class="page-heading">
-            <span class="crumb">Admin</span>
             <h1 id="pageTitle">Manage Room</h1>
+            <p id="pageDesc">Add or remove rooms, set their status and handle reservations.</p>
           </div>
         </div>
 
@@ -146,10 +146,6 @@
 
         <section class="view active" id="manage-rooms">
           <div class="view-head view-head-row">
-            <div>
-              <h2>Manage Rooms</h2>
-              <p>Add or remove rooms, set their status and handle reservations.</p>
-            </div>
             <div class="head-actions">
               <button class="btn btn-primary" id="addRoomBtn" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -182,14 +178,13 @@
 
         <section class="view" id="repair-request">
           <div class="view-head view-head-row">
-            <div>
-              <h2>Repair Request</h2>
-              <p>Confirm or reject repair requests sent by tenants. Handled requests move to Request History.</p>
+            <div></div>
+            <div class="head-actions">
+              <a class="btn btn-ghost" href="request-history.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+                Request History
+              </a>
             </div>
-            <a class="btn btn-ghost" href="request-history.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-              Request History
-            </a>
           </div>
           <div class="panel">
             <div class="panel-head">
@@ -203,19 +198,16 @@
 
         <section class="view" id="user-bills">
           <div class="view-head view-head-row">
-            <div>
-              <h2>User Bills</h2>
-              <p>Pick a tenant and the bill fills in from Meter Bill Setup. Review it and send.</p>
-            </div>
+            <div></div>
             <div class="head-actions">
-            <a class="btn btn-ghost" href="analytics.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>
-              Income Analytics
-            </a>
-            <a class="btn btn-ghost" href="bill-setup.html">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 17a9.5 9.5 0 1 1 17.4 0"/><path d="M12 16.5 15.8 11"/><circle cx="12" cy="16.5" r="1"/><path d="M12 6.5v1.5M6.6 9l1 1M17.4 9l-1 1"/></svg>
-              Meter Bill Setup
-            </a>
+              <a class="btn btn-ghost" href="analytics.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>
+                Income Analytics
+              </a>
+              <a class="btn btn-ghost" href="bill-setup.html">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 17a9.5 9.5 0 1 1 17.4 0"/><path d="M12 16.5 15.8 11"/><circle cx="12" cy="16.5" r="1"/><path d="M12 6.5v1.5M6.6 9l1 1M17.4 9l-1 1"/></svg>
+                Meter Bill Setup
+              </a>
             </div>
           </div>
 
@@ -282,10 +274,6 @@
 
         <section class="view" id="gate-log">
           <div id="glMain">
-            <div class="view-head">
-              <h2>Gate Logs</h2>
-              <p>Who timed in and out of the boarding house, and when. Click a tenant to see their time monitoring.</p>
-            </div>
 
             <div class="gl-head">
               <div class="gl-stats">

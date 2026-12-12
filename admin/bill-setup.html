@@ -37,8 +37,8 @@
             User Bills
           </a>
           <div class="page-heading">
-            <span class="crumb">Admin</span>
             <h1>Meter Bill Setup</h1>
+            <p>Set the rates and the meter readings. Each room's rent comes from Manage Rooms.</p>
           </div>
         </div>
 
@@ -63,10 +63,6 @@
 
       <main class="content">
         <section class="view active">
-          <div class="view-head">
-            <h2>Meter Bill Setup</h2>
-            <p>Set the rates and the meter readings. Each room's rent comes from Manage Rooms. The room's total is divided among its tenants, and each tenant's share is saved so it fills in automatically on User Bills.</p>
-          </div>
 
           <div class="bill-layout">
             <div>
@@ -87,17 +83,11 @@
             </div>
 
             <form class="panel form-panel" id="readingForm" novalidate>
-              <div class="panel-head"><h3>Room bill</h3></div>
+              <div class="panel-head"><h3>Meter readings for all rooms</h3></div>
 
-              <div class="field-row">
-                <div class="field">
-                  <label for="mrRoom">Room</label>
-                  <select id="mrRoom"></select>
-                </div>
-                <div class="field">
-                  <label for="mrMonth">Month</label>
-                  <input id="mrMonth" type="hidden" />
-                </div>
+              <div class="field">
+                <label for="mrMonth">Month</label>
+                <input id="mrMonth" type="hidden" />
               </div>
 
               <div class="field-row">

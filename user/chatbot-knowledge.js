@@ -7,7 +7,7 @@ export const GUIDES = {
     "A bill is overdue when it is still unpaid after its due date.",
     "The admin can also send a private notice, for example a payment reminder. It shows in the tenant's notifications.",
     "Tap a bill card to read the full message.",
-    "To pay, send the money to the admin, then tap Send payment proof on the bill and enter the payment method, the reference number, the amount and a screenshot of the receipt.",
+    "To pay a bill, open the bill and tap Send payment proof, then enter the payment method, the reference number, the amount and a screenshot of the receipt. When asked how to pay, give these steps first and do not start with sending money to the admin.",
     "The admin reviews the proof. While waiting, the proof is Pending. When approved, the bill is marked Paid. If the proof is rejected, the tenant can send a new one from the same bill.",
     "Cash payments are recorded by the admin directly.",
   ],
@@ -56,7 +56,7 @@ export const VIOLATIONS = [
   "Appliances and electricity: tenants must declare any extra high-wattage appliance to management. If they bought one already, tell them to inform the admin now. Do not guess extra charges.",
   "Trash: use the designated bins and never flush tissues, wipes or sanitary items. If a toilet or drain is clogged, tell them to submit a repair request and be honest about the cause.",
   "Damage: tenants are liable for intentional damage. Accidental damage or leaks should be reported at once through Repair Request. Do not state how much they must pay.",
-  "Late payment: a bill is overdue when unpaid after its due date. Use TENANT DATA to name the bill, amount, due date and days overdue. Do not invent late fees. Tell them to send the money to the admin and use Send payment proof. If they cannot pay on time, suggest telling the admin early.",
+  "Late payment: a bill is overdue when unpaid after its due date. Use TENANT DATA to name the bill, amount, due date and days overdue. Do not invent late fees. Tell them to open the bill and tap Send payment proof. If they cannot pay on time, suggest telling the admin early.",
   "Moving out: the tenant must inform management at least 30 days in advance. Do not promise deposit refunds. Ask the admin.",
   "Reporting someone else: never reveal, guess or discuss other tenants' data. Keep the answer general and point to the admin.",
 ];

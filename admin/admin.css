@@ -177,6 +177,7 @@ svg { display: block; }
 .page-heading { display: flex; flex-direction: column; line-height: 1.2; }
 .crumb { font-size: 12px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.02em; }
 .page-heading h1 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin-top: 2px; }
+.page-heading p { font-size: 13px; color: var(--text-soft); margin-top: 4px; line-height: 1.4; }
 
 .topbar-right { display: flex; align-items: center; }
 .profile-wrap { position: relative; }
