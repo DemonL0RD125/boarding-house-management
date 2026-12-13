@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="logs.css" />
 </head>
 <body>
+  <a class="skip-link" href="#content">Skip to content</a>
 
   <div class="gate" id="gate">
     <div class="gate-card">
@@ -66,7 +67,7 @@
               <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />
             </svg>
           </span>
-          <span class="nav-text">Repair Request</span>
+          <span class="nav-text">Repair Requests</span>
         </a>
 
         <a class="nav-btn" href="admin/admin.html#request-history">
@@ -136,19 +137,15 @@
           <div class="page-heading">
             <span class="crumb">Admin</span>
             <h1 id="pageTitle">Gate Logs</h1>
+            <p>Who timed in and out of the boarding house, and when. Click a tenant to see their time monitoring.</p>
           </div>
         </div>
       </header>
 
-      <main class="content">
+      <main class="content" id="content" tabindex="-1">
         <section class="view active" id="logsView">
 
           <div id="glMain">
-            <div class="view-head">
-              <h2>Gate Logs</h2>
-              <p>Who timed in and out of the boarding house, and when. Click a tenant to see their time monitoring.</p>
-            </div>
-
             <div class="gl-head">
               <div class="gl-stats">
                 <span class="badge available" id="glInside">0 inside now</span>

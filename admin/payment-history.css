@@ -1,41 +1,23 @@
 @import url("admin.css");
 
 .main { margin-left: 0; }
-.topbar { padding-left: 40px; padding-right: 40px; }
-.topbar-left { gap: 12px; }
-
-.back-btn {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  border: 1px solid var(--border-strong);
-  background: #fff;
-  color: var(--text-soft);
-  flex-shrink: 0;
-  transition: background 0.2s var(--ease), color 0.2s var(--ease);
-}
-.back-btn:hover { background: var(--surface-soft); color: var(--text); }
-.back-btn svg { width: 18px; height: 18px; }
 .content { display: flex; justify-content: center; }
 .view { width: 100%; max-width: 1100px; }
 
 .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 @media (max-width: 640px) {
-  .topbar { padding-left: 16px; padding-right: 16px; }
   .stats-3 { grid-template-columns: 1fr; }
 }
 
-.req-item.clickable { cursor: pointer; transition: background 0.2s var(--ease); }
+.req-item.clickable { cursor: pointer; transition: background 0.15s var(--ease); }
 .req-item.clickable:hover { background: var(--surface-soft); }
 .req-item.clickable:focus-visible, tr.clickable-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary-ring); }
 tr.clickable-row { cursor: pointer; }
 tr.clickable-row:hover td { background: var(--surface-soft); }
 
-.detail-list { display: flex; flex-direction: column; margin-top: 16px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
-.detail-row { display: flex; justify-content: space-between; gap: 16px; padding: 11px 14px; font-size: 13.5px; border-top: 1px solid var(--border); }
+.detail-list { display: flex; flex-direction: column; margin-top: 16px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.detail-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; font-size: 0.875rem; border-top: 1px solid var(--border); }
 .detail-row:first-child { border-top: 0; }
 .detail-row span { color: var(--text-muted); }
 .detail-row strong { text-align: right; overflow-wrap: anywhere; }
