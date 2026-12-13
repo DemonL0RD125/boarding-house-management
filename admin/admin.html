@@ -517,7 +517,18 @@
         </button>
       </div>
       <div id="tenantList"></div>
+      <div class="tenant-add" id="tenantAdd" hidden>
+        <div class="field">
+          <label for="tenantPick">Tenant</label>
+          <select id="tenantPick"></select>
+        </div>
+        <div class="tenant-add-actions">
+          <button type="button" class="btn btn-ghost" data-action="assign-reserve">Reserve</button>
+          <button type="button" class="btn btn-primary" data-action="assign-occupy">Occupy</button>
+        </div>
+      </div>
       <div class="modal-foot">
+        <button type="button" class="btn btn-primary tenant-add-btn" id="tenantAddBtn">Add</button>
         <button type="button" class="btn btn-ghost" data-close>Close</button>
       </div>
     </div>
