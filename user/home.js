@@ -89,40 +89,59 @@ const setAvatar = (photo) => {
 profileImg.addEventListener("error", () => setAvatar(""));
 setAvatar("");
 
-const capacity = (r) => (r.bedType === "double" ? r.decks * 2 : 1);
-const roomLabel = (r) => (r.status === "occupied" && r.bedType === "double" ? `Occupied ${r.occupants || 0}/${capacity(r)}` : { available: "Available", occupied: "Occupied", reserved: "Reserved", maintenance: "Under Maintenance" }[r.status] || "Available");
-const reservable = (r) => r.status === "available" || (r.status === "occupied" && r.bedType === "double" && (r.occupants || 0) < capacity(r));
+const STATUS_LABELS = { available: "Available", occupied: "Occupied", reserved: "Reserved", maintenance: "Under Maintenance" };
+const tenantsOf = (r) => {
+  if (Array.isArray(r.tenants) && r.tenants.length) return r.tenants.filter((t) => t && (t.uid || t.name));
+  if (r.reservedFor || r.reservedUserId) return [{ uid: r.reservedUserId || null, name: r.reservedFor || "Tenant" }];
+  return [];
+};
+const capacityOf = (r) => Number(r.capacity) || (r.bedType === "double" ? (Number(r.deckCount) || 1) * 2 : 1);
+const occupantsOf = (r) => Math.min(capacityOf(r), Math.max(Number(r.occupants) || 0, tenantsOf(r).length));
+const statusOf = (r) => {
+  if (r.status === "maintenance") return "maintenance";
+  if (r.status === "reserved" && !r.reservedFor && !r.reservedUserId) return "reserved";
+  return occupantsOf(r) >= capacityOf(r) ? "occupied" : "available";
+};
+const roomLabel = (r) => {
+  const status = statusOf(r);
+  const occupants = occupantsOf(r);
+  const counted = status === "occupied" || (status === "available" && occupants > 0);
+  return counted && capacityOf(r) > 1 ? `${STATUS_LABELS[status]} ${occupants}/${capacityOf(r)}` : STATUS_LABELS[status];
+};
+const livesIn = (r) => tenantsOf(r).some((t) => t.uid === auth.currentUser?.uid);
 
 const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [], proofs: [], announcements: [] };
 const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth.currentUser?.email || "Tenant";
 
 const tenantLine = (r) => {
-  if (!r.tenants || !r.tenants.length) return "";
-  const currentUser = auth.currentUser;
-  if (!currentUser) return "";
-  const imATenant = r.tenants.some((t) => t.uid === currentUser.uid);
-  if (!imATenant) return "";
-  return `<div class="room-tenants"><strong>${r.tenants.length > 1 ? "Tenants" : "Tenant"}:</strong> ${r.tenants.map((t) => esc(t.name)).join(", ")}</div>`;
+  if (!livesIn(r)) return "";
+  const people = tenantsOf(r);
+  return `<div class="room-tenants"><strong>${people.length > 1 ? "Tenants" : "Tenant"}:</strong> ${people.map((t) => esc(t.name)).join(", ")}</div>`;
 };
 
 const renderRooms = () => {
   const rooms = [...state.rooms]
     .sort((a, b) => a.floor - b.floor || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+  const pending = state.reservations.filter((x) => x.status === "pending");
+  const hasRoom = state.rooms.some(livesIn);
+  const off = (text, extra = "") => `<button class="btn${extra} sm" type="button" disabled>${text}</button>`;
   $("roomList").innerHTML = rooms.length
     ? rooms.map((r) => {
-        const mine = state.reservations.find((x) => x.roomId === r.id && x.status === "pending");
-        const yours = (r.tenants || []).some((t) => t.uid === auth.currentUser?.uid);
-        const badge = `<span class="badge ${yours && r.status === "occupied" ? "confirmed" : r.status}">${roomLabel(r)}</span>`;
-        const action = yours
-          ? `<button class="btn mine sm" type="button" disabled>Your room</button>`
-          : !reservable(r)
-          ? `<button class="btn sm" type="button" disabled>${r.status === "reserved" ? "Already reserved" : "Not available"}</button>`
-          : mine
-            ? `<button class="btn sm" type="button" disabled>Request pending</button>`
-            : `<button class="btn primary sm" data-reserve="${r.id}" type="button">Reserve</button>`;
+        const status = statusOf(r);
+        const yours = livesIn(r);
+        const left = capacityOf(r) - occupantsOf(r);
+        const badge = `<span class="badge ${yours ? "confirmed" : status}">${roomLabel(r)}</span>`;
+        let action = `<button class="btn primary sm" data-reserve="${r.id}" type="button">Reserve</button>`;
+        if (yours) action = off("Your room", " mine");
+        else if (status !== "available") action = off({ occupied: "Room full", reserved: "Already reserved", maintenance: "Not available" }[status]);
+        else if (pending.some((x) => x.roomId === r.id)) action = off("Request pending");
+        else if (hasRoom) action = off("You already have a room");
+        else if (pending.length) action = off("You have a pending request");
+        const beds = r.bedType === "double" ? `Double deck (${capacityOf(r)} beds)` : "Single bed";
+        const free = status === "available" && capacityOf(r) > 1 ? ` &bull; ${left} ${left === 1 ? "bed" : "beds"} left` : "";
         return `<article class="room-card">
           <div class="room-top"><div><div class="room-name">${esc(r.name)}</div>
-          <div class="room-meta">${r.floor === 1 ? "1st" : "2nd"} floor &bull; ${r.bedType === "double" ? `Double deck (${capacity(r)} beds)` : "Single bed"}</div></div>
+          <div class="room-meta">${r.floor === 1 ? "1st" : "2nd"} floor &bull; ${beds}${free}</div></div>
           ${badge}</div>${tenantLine(r)}${action}</article>`;
       }).join("")
     : empty("No rooms yet", "Rooms added by your landlord will appear here.");

@@ -2,7 +2,7 @@ import { auth, db } from "../firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, writeBatch, serverTimestamp
+  onSnapshot, writeBatch, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { triageRepair, draftBillMessage, draftAnnouncement, summarizeBills, interpretNotice, explainAiError, CATEGORY_LABELS } from "./admin-ai.js";
 
@@ -606,10 +606,17 @@ const STATUS = {
   reserved: { badge: "Reserved", btn: "Reserved" },
   maintenance: { badge: "Under Maintenance", btn: "Maintenance" },
 };
-const statusOf = (r) => (STATUS[r.status] ? r.status : "available");
+const capacityOf = (r) => Number(r.capacity) || (r.bedType === "double" ? (Number(r.deckCount) || 1) * 2 : 1);
+const occupantsOf = (r) => Math.min(capacityOf(r), Math.max(Number(r.occupants) || 0, tenantsOf(r).length));
+const fillStatus = (occupants, capacity) => (occupants >= capacity ? "occupied" : "available");
+function statusOf(r) {
+  if (r.status === "maintenance") return "maintenance";
+  if (r.status === "reserved" && !r.reservedFor && !r.reservedUserId) return "reserved";
+  return fillStatus(occupantsOf(r), capacityOf(r));
+}
 function makeLabel(status, occupants, capacity) {
-  if (status === "occupied") return capacity > 1 ? `Occupied ${occupants}/${capacity}` : "Occupied";
-  return STATUS[status].badge;
+  const counted = status === "occupied" || (status === "available" && occupants > 0);
+  return counted && capacity > 1 ? `${STATUS[status].badge} ${occupants}/${capacity}` : STATUS[status].badge;
 }
 
 const emptyRow = (title, text, icon = ICON.inbox) =>
@@ -619,8 +626,8 @@ const statCard = (label, value, dot = "") =>
 
 function roomCard(r) {
   const st = statusOf(r);
-  const cap = Number(r.capacity) || 1;
-  const occ = Math.min(Number(r.occupants) || 0, cap);
+  const cap = capacityOf(r);
+  const occ = occupantsOf(r);
   const decks = Number(r.deckCount) || 0;
   const isDouble = r.bedType === "double";
   const bedText = isDouble ? `${decks} double deck${decks === 1 ? "" : "s"}` : "Single bed";
@@ -631,13 +638,8 @@ function roomCard(r) {
     people.length ? esc(people.map((t) => t.name).join(", ")) : "No tenant yet"
   }</span><span class="rtl-open">View</span></div>`;
 
-  const reservedNote =
-    st === "reserved" && r.reservedFor
-      ? `<p class="room-note">Reserved for <strong>${esc(r.reservedFor)}</strong></p>`
-      : "";
-
   const occupancy =
-    st === "occupied" && cap > 1
+    (st === "occupied" || st === "available") && cap > 1
       ? `<div class="occupancy"><span>Occupants</span>
            <div class="stepper small">
              <button type="button" data-action="occ-dec" data-id="${id}" aria-label="One less person">−</button>
@@ -666,7 +668,6 @@ function roomCard(r) {
         <li>${ICON.card}${Number(r.rent) > 0 ? `Rent: ${peso(r.rent)}/month` : "Rent: not set"}</li>
       </ul>
       ${tenantLine}
-      ${reservedNote}
       ${occupancy}
       <div class="status-group" role="group" aria-label="Set room status">${statusButtons}</div>
       <button type="button" class="remove-btn" data-action="remove-room" data-id="${id}">${ICON.trash}Remove room</button>
@@ -685,20 +686,11 @@ function tenantsOf(r) {
 const tenantKey = (t) => t.uid || t.name;
 
 function planRemoval(r, key) {
-  const all = tenantsOf(r);
-  const left = all.filter((t) => tenantKey(t) !== key);
+  const left = tenantsOf(r).filter((t) => tenantKey(t) !== key);
   const st = statusOf(r);
-  const cap = Number(r.capacity) || 1;
-  let status = st;
-  let occ = Number(r.occupants) || 0;
-  if (st === "occupied") {
-    occ = Math.max(0, occ - 1);
-    if (occ === 0) status = "available";
-  } else if (st === "reserved") {
-    occ = 0;
-    if (!left.length) status = "available";
-  }
-  if (status === "available") occ = 0;
+  const cap = capacityOf(r);
+  const occ = st === "maintenance" ? 0 : Math.max(left.length, occupantsOf(r) - 1);
+  const status = st === "maintenance" || (st === "reserved" && left.length) ? st : fillStatus(occ, cap);
   return { left, status, occ, cap };
 }
 
@@ -710,8 +702,8 @@ function renderTenantModal() {
   const r = state.rooms.find((x) => x.id === tenantRoomId);
   if (!r) return closeModal(modal);
   const st = statusOf(r);
-  const cap = Number(r.capacity) || 1;
-  const occ = Math.min(Number(r.occupants) || 0, cap);
+  const cap = capacityOf(r);
+  const occ = occupantsOf(r);
   $("#tenantTitle").textContent = r.name;
   $("#tenantSub").innerHTML = `${esc(floorName(r.floor))} &bull; <span class="badge ${st}">${esc(makeLabel(st, occ, cap))}</span>`;
   const list = tenantsOf(r);
@@ -751,14 +743,13 @@ async function removeTenant(roomId, key) {
     danger: true,
   });
   if (!ok) return;
-  const first = plan.status === "reserved" ? plan.left[0] : null;
   await updateDoc(doc(db, "rooms", roomId), {
     tenants: plan.left.map((t) => ({ uid: t.uid || null, name: t.name })),
     status: plan.status,
     occupants: plan.occ,
     statusLabel: makeLabel(plan.status, plan.occ, plan.cap),
-    reservedFor: first ? first.name : null,
-    reservedUserId: first ? first.uid || null : null,
+    reservedFor: null,
+    reservedUserId: null,
     updatedAt: serverTimestamp(),
   });
   toast(`${person.name} removed from ${r.name}.`, "success");
@@ -806,16 +797,27 @@ function renderStats() {
 async function setStatus(id, status) {
   const r = state.rooms.find((x) => x.id === id);
   if (!r || !STATUS[status] || statusOf(r) === status) return;
-  const cap = Number(r.capacity) || 1;
-  const occ = status === "occupied" ? Math.max(1, Number(r.occupants) || 0) : 0;
-  const keepTenants = status === "occupied" || status === "reserved";
+  const cap = capacityOf(r);
+  const people = tenantsOf(r);
+  const clears = status === "available" || status === "maintenance";
+  if (clears && occupantsOf(r) > 0) {
+    const names = people.map((t) => t.name).join(", ");
+    const ok = await confirmDialog({
+      title: `Empty ${r.name}?`,
+      text: `This removes ${names || "all occupants"} from the room and marks it as ${STATUS[status].badge.toLowerCase()}.`,
+      okLabel: "Empty room",
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  const occ = clears ? 0 : status === "occupied" ? cap : occupantsOf(r);
   await updateDoc(doc(db, "rooms", id), {
     status,
     occupants: occ,
     statusLabel: makeLabel(status, occ, cap),
     reservedFor: null,
     reservedUserId: null,
-    ...(keepTenants ? {} : { tenants: [] }),
+    tenants: clears ? [] : people,
     updatedAt: serverTimestamp(),
   });
   toast(`${r.name} marked as ${STATUS[status].badge.toLowerCase()}.`, "success");
@@ -823,15 +825,23 @@ async function setStatus(id, status) {
 
 async function changeOccupants(id, delta) {
   const r = state.rooms.find((x) => x.id === id);
-  if (!r || statusOf(r) !== "occupied") return;
-  const cap = Number(r.capacity) || 1;
-  const current = Number(r.occupants) || 0;
+  if (!r) return;
+  const st = statusOf(r);
+  if (st !== "occupied" && st !== "available") return;
+  const cap = capacityOf(r);
+  const people = tenantsOf(r);
+  const current = occupantsOf(r);
   const next = Math.min(cap, Math.max(0, current + delta));
+  if (next < people.length) return toast("Remove a tenant by name: click the room card.", "error");
   if (next === current) return;
-  if (next === 0) return setStatus(id, "available");
+  const status = fillStatus(next, cap);
   await updateDoc(doc(db, "rooms", id), {
+    status,
     occupants: next,
-    statusLabel: makeLabel("occupied", next, cap),
+    statusLabel: makeLabel(status, next, cap),
+    reservedFor: null,
+    reservedUserId: null,
+    tenants: people,
     updatedAt: serverTimestamp(),
   });
 }
@@ -840,7 +850,8 @@ async function removeRoom(id) {
   const r = state.rooms.find((x) => x.id === id);
   if (!r) return;
   const st = statusOf(r);
-  const warn = st === "occupied" || st === "reserved" ? ` It is currently ${st}.` : "";
+  const count = occupantsOf(r);
+  const warn = count ? ` ${count} ${count === 1 ? "person is" : "people are"} staying in it.` : st === "reserved" ? " It is currently reserved." : "";
   const ok = await confirmDialog({
     title: `Remove ${r.name}?`,
     text: `This permanently deletes the room.${warn} This can't be undone.`,
@@ -930,7 +941,7 @@ function reservationItem(rv) {
   const room = state.rooms.find((r) => r.id === rv.roomId);
   const roomName = rv.roomName || room?.name || "a room";
   const roomState = room
-    ? makeLabel(statusOf(room), Number(room.occupants) || 0, Number(room.capacity) || 1)
+    ? makeLabel(statusOf(room), occupantsOf(room), capacityOf(room))
     : "Room removed";
   const who = rv.userName || rv.userEmail || "Unknown user";
   const id = esc(rv.id);
@@ -967,8 +978,8 @@ async function decideReservation(id, decision) {
 
   if (decision === "confirmed") {
     if (!room) return toast("That room no longer exists. You can reject this request.", "error");
-    if (statusOf(room) !== "available")
-      return toast(`${room.name} is not available right now. Only available rooms can be reserved.`, "error");
+    const other = rv.userId && state.rooms.find((x) => x.id !== room.id && tenantsOf(x).some((t) => t.uid === rv.userId));
+    if (other) return toast(`${who} already stays in ${other.name}. Remove them there first.`, "error");
   } else {
     const ok = await confirmDialog({
       title: "Reject reservation?",
@@ -980,28 +991,48 @@ async function decideReservation(id, decision) {
   }
 
   const roomName = rv.roomName || room?.name || "the room";
-  const batch = writeBatch(db);
-  batch.update(doc(db, "reservations", id), { status: decision, handledAt: serverTimestamp(), handledBy: adminEmail });
-  if (decision === "confirmed") {
-    batch.update(doc(db, "rooms", room.id), {
-      status: "reserved",
-      occupants: 0,
-      statusLabel: "Reserved",
-      reservedFor: rv.userName || rv.userEmail || "Tenant",
-      reservedUserId: rv.userId || null,
-      tenants: [{ uid: rv.userId || null, name: rv.userName || rv.userEmail || "Tenant" }],
-      updatedAt: serverTimestamp(),
-    });
-  }
-  queueNotification(
-    batch, rv.userId,
-    decision === "confirmed" ? "Reservation confirmed" : "Reservation rejected",
-    decision === "confirmed"
-      ? `Your reservation for ${roomName} has been confirmed.`
-      : `Your reservation request for ${roomName} was not approved.`,
-    "reservation", { reservationId: id }
-  );
-  await batch.commit();
+  const reservationRef = doc(db, "reservations", id);
+  await runTransaction(db, async (tx) => {
+    const request = await tx.get(reservationRef);
+    if (!request.exists() || !isPending(request.data())) throw new Error("This request was already handled.");
+
+    if (decision === "confirmed") {
+      const roomRef = doc(db, "rooms", room.id);
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) throw new Error("That room no longer exists.");
+      const fresh = snap.data();
+      const people = tenantsOf(fresh);
+      const cap = capacityOf(fresh);
+      const living = rv.userId && people.some((t) => t.uid === rv.userId);
+      const blocked = statusOf(fresh);
+      if (!living) {
+        if (blocked === "maintenance" || blocked === "reserved")
+          throw new Error(`${roomName} is ${STATUS[blocked].badge.toLowerCase()}.`);
+        if (occupantsOf(fresh) >= cap) throw new Error(`${roomName} is already full.`);
+        const occ = occupantsOf(fresh) + 1;
+        const status = fillStatus(occ, cap);
+        tx.update(roomRef, {
+          tenants: [...people, { uid: rv.userId || null, name: rv.userName || rv.userEmail || "Tenant" }],
+          occupants: occ,
+          status,
+          statusLabel: makeLabel(status, occ, cap),
+          reservedFor: null,
+          reservedUserId: null,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    tx.update(reservationRef, { status: decision, handledAt: serverTimestamp(), handledBy: adminEmail });
+    queueNotification(
+      tx, rv.userId,
+      decision === "confirmed" ? "Reservation confirmed" : "Reservation rejected",
+      decision === "confirmed"
+        ? `Your reservation for ${roomName} has been confirmed.`
+        : `Your reservation request for ${roomName} was not approved.`,
+      "reservation", { reservationId: id }
+    );
+  });
   toast(decision === "confirmed" ? "Reservation confirmed." : "Reservation rejected.", "success");
 }
 
