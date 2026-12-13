@@ -99,6 +99,7 @@ const capacityOf = (r) => Number(r.capacity) || (r.bedType === "double" ? (Numbe
 const occupantsOf = (r) => Math.min(capacityOf(r), Math.max(Number(r.occupants) || 0, tenantsOf(r).length));
 const statusOf = (r) => {
   if (r.status === "maintenance") return "maintenance";
+  if (tenantsOf(r).some((t) => t.reserved)) return "reserved";
   if (r.status === "reserved" && !r.reservedFor && !r.reservedUserId) return "reserved";
   return occupantsOf(r) >= capacityOf(r) ? "occupied" : "available";
 };
@@ -116,7 +117,7 @@ const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth
 const tenantLine = (r) => {
   if (!livesIn(r)) return "";
   const people = tenantsOf(r);
-  return `<div class="room-tenants"><strong>${people.length > 1 ? "Tenants" : "Tenant"}:</strong> ${people.map((t) => esc(t.name)).join(", ")}</div>`;
+  return `<div class="room-tenants"><strong>${people.length > 1 ? "Tenants" : "Tenant"}:</strong> ${people.map((t) => esc(t.name) + (t.reserved ? " (reserved)" : "")).join(", ")}</div>`;
 };
 
 const renderRooms = () => {
@@ -130,9 +131,10 @@ const renderRooms = () => {
         const status = statusOf(r);
         const yours = livesIn(r);
         const left = capacityOf(r) - occupantsOf(r);
-        const badge = `<span class="badge ${yours ? "confirmed" : status}">${roomLabel(r)}</span>`;
+        const badge = `<span class="badge ${yours && status !== "reserved" ? "confirmed" : status}">${roomLabel(r)}</span>`;
         let action = `<button class="btn primary sm" data-reserve="${r.id}" type="button">Reserve</button>`;
-        if (yours) action = off("Your room", " mine");
+        const held = tenantsOf(r).some((t) => t.uid === auth.currentUser?.uid && t.reserved);
+        if (yours) action = off(held ? "Reserved for you" : "Your room", " mine");
         else if (status !== "available") action = off({ occupied: "Room full", reserved: "Already reserved", maintenance: "Not available" }[status]);
         else if (pending.some((x) => x.roomId === r.id)) action = off("Request pending");
         else if (hasRoom) action = off("You already have a room");
