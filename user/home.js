@@ -114,6 +114,17 @@ const livesIn = (r) => tenantsOf(r).some((t) => t.uid === auth.currentUser?.uid)
 const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [], proofs: [], announcements: [] };
 const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth.currentUser?.email || "Tenant";
 
+const photosOf = (r) => (Array.isArray(r.photos) ? r.photos.filter((p) => typeof p === "string" && p.startsWith("data:image/")) : []);
+const bedsText = (r) => (r.bedType === "double" ? `Double deck (${capacityOf(r)} beds)` : "Single bed");
+const floorText = (r) => `${r.floor === 1 ? "1st" : "2nd"} floor`;
+const badgeClass = (r) => (livesIn(r) && statusOf(r) !== "reserved" ? "confirmed" : statusOf(r));
+const coverOf = (r) => {
+  const photos = photosOf(r);
+  if (!photos.length) return "";
+  return `<button class="room-cover" type="button" data-view="${r.id}" aria-label="View pictures of ${esc(r.name)}">
+    <img src="${esc(photos[0])}" alt="" />${photos.length > 1 ? `<span class="room-count">${photos.length} photos</span>` : ""}</button>`;
+};
+
 const tenantLine = (r) => {
   if (!livesIn(r)) return "";
   const people = tenantsOf(r);
@@ -131,7 +142,7 @@ const renderRooms = () => {
         const status = statusOf(r);
         const yours = livesIn(r);
         const left = capacityOf(r) - occupantsOf(r);
-        const badge = `<span class="badge ${yours && status !== "reserved" ? "confirmed" : status}">${roomLabel(r)}</span>`;
+        const badge = `<span class="badge ${badgeClass(r)}">${roomLabel(r)}</span>`;
         let action = `<button class="btn primary sm" data-reserve="${r.id}" type="button">Reserve</button>`;
         const held = tenantsOf(r).some((t) => t.uid === auth.currentUser?.uid && t.reserved);
         if (yours) action = off(held ? "Reserved for you" : "Your room", " mine");
@@ -139,19 +150,100 @@ const renderRooms = () => {
         else if (pending.some((x) => x.roomId === r.id)) action = off("Request pending");
         else if (hasRoom) action = off("You already have a room");
         else if (pending.length) action = off("You have a pending request");
-        const beds = r.bedType === "double" ? `Double deck (${capacityOf(r)} beds)` : "Single bed";
         const free = status === "available" && capacityOf(r) > 1 ? ` &bull; ${left} ${left === 1 ? "bed" : "beds"} left` : "";
-        return `<article class="room-card">
-          <div class="room-top"><div><div class="room-name">${esc(r.name)}</div>
-          <div class="room-meta">${r.floor === 1 ? "1st" : "2nd"} floor &bull; ${beds}${free}</div></div>
+        return `<article class="room-card" data-room="${r.id}">${coverOf(r)}
+          <div class="room-top"><div><button class="room-name" type="button" data-view="${r.id}">${esc(r.name)}</button>
+          <div class="room-meta">${floorText(r)} &bull; ${bedsText(r)}${free}</div></div>
           ${badge}</div>${tenantLine(r)}${action}</article>`;
       }).join("")
     : empty("No rooms yet", "Rooms added by your landlord will appear here.");
+  renderRoomModal();
 };
+
+let openRoomId = null;
+let photoIndex = 0;
+let roomOpener = null;
+
+const renderRoomModal = () => {
+  if (!openRoomId) return;
+  const r = state.rooms.find((x) => x.id === openRoomId);
+  if (!r) return closeRoom();
+  const photos = photosOf(r);
+  photoIndex = Math.min(photoIndex, Math.max(0, photos.length - 1));
+  $("roomModalTitle").textContent = r.name;
+  $("roomGallery").innerHTML = photos.length
+    ? `<div class="gallery-main"><img src="${esc(photos[photoIndex])}" alt="${esc(r.name)}, picture ${photoIndex + 1} of ${photos.length}" />
+        ${photos.length > 1 ? `<button class="gallery-nav prev" type="button" data-step="-1" aria-label="Previous picture">&lsaquo;</button>
+        <button class="gallery-nav next" type="button" data-step="1" aria-label="Next picture">&rsaquo;</button>` : ""}</div>
+      ${photos.length > 1 ? `<div class="gallery-thumbs">${photos.map((p, i) => `<button type="button" data-photo="${i}" aria-label="Show picture ${i + 1}" aria-pressed="${i === photoIndex}"><img src="${esc(p)}" alt="" /></button>`).join("")}</div>` : ""}`
+    : `<p class="gallery-empty">No pictures yet.</p>`;
+  const left = statusOf(r) === "available" ? capacityOf(r) - occupantsOf(r) : 0;
+  const rows = [
+    ["Status", `<span class="badge ${badgeClass(r)}">${roomLabel(r)}</span>`],
+    ["Floor", floorText(r)],
+    ["Bed type", bedsText(r)],
+    ["Capacity", `${capacityOf(r)} ${capacityOf(r) === 1 ? "person" : "people"}`],
+    ["Beds left", left],
+    ["Monthly rent", Number(r.rent) ? money(r.rent) : "Ask your landlord"]
+  ];
+  $("roomInfo").innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+};
+
+const openRoom = (id) => {
+  openRoomId = id;
+  photoIndex = 0;
+  roomOpener = id;
+  $("roomModal").hidden = false;
+  renderRoomModal();
+  $("roomClose").focus();
+};
+
+const closeRoom = () => {
+  if (!openRoomId) return;
+  openRoomId = null;
+  $("roomModal").hidden = true;
+  $("roomList").querySelector(`[data-view="${roomOpener}"]`)?.focus();
+};
+
+const stepPhoto = (step) => {
+  const r = state.rooms.find((x) => x.id === openRoomId);
+  const total = r ? photosOf(r).length : 0;
+  if (total < 2) return;
+  photoIndex = (photoIndex + step + total) % total;
+  renderRoomModal();
+};
+
+$("roomGallery").addEventListener("click", (e) => {
+  const step = e.target.closest("[data-step]");
+  const thumb = e.target.closest("[data-photo]");
+  if (step) {
+    stepPhoto(Number(step.dataset.step));
+    $("roomGallery").querySelector(`[data-step="${step.dataset.step}"]`)?.focus();
+  }
+  if (thumb) {
+    photoIndex = Number(thumb.dataset.photo);
+    renderRoomModal();
+    $("roomGallery").querySelector(`[data-photo="${photoIndex}"]`)?.focus();
+  }
+});
+
+$("roomModal").addEventListener("click", (e) => {
+  if (e.target === $("roomModal")) closeRoom();
+});
+$("roomClose").addEventListener("click", closeRoom);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRoom();
+  if (openRoomId && e.key === "ArrowLeft") stepPhoto(-1);
+  if (openRoomId && e.key === "ArrowRight") stepPhoto(1);
+});
 
 $("roomList").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-reserve]");
-  if (!btn) return;
+  if (!btn) {
+    const card = e.target.closest("[data-room]");
+    if (card && !e.target.closest("button:disabled")) openRoom(card.dataset.room);
+    return;
+  }
   const room = state.rooms.find((r) => r.id === btn.dataset.reserve);
   if (!room) return;
   btn.disabled = true;
@@ -311,7 +403,7 @@ const syncProofBtn = () => {
     btn.textContent = "Proof pending review";
   } else {
     btn.disabled = false;
-    btn.textContent = last && last.status === "rejected" ? "Send a new proof" : "Send payment proof";
+    btn.textContent = last && last.status === "rejected" ? "Send a new proof" : "Pay";
   }
 };
 

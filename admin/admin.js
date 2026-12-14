@@ -9,32 +9,47 @@ import { triageRepair, draftBillMessage, draftAnnouncement, summarizeBills, inte
 const DP_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DP_DOW = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const DP_ISO = /^\d{4}-\d{2}-\d{2}$/;
-const DP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>';
+const TIME_RE = /^\d{2}:\d{2}$/;
+const picIcon = (paths) =>
+  `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const DP_ICON = picIcon('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>');
+const TP_ICON = picIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>');
 
-const dpNative = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-const dpPad = (n) => String(n).padStart(2, "0");
-const dpIso = (y, m, d) => `${y}-${dpPad(m + 1)}-${dpPad(d)}`;
-const dpLabel = (v) => {
+const pad2 = (n) => String(n).padStart(2, "0");
+const isoDate = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+const todayIso = () => {
+  const d = new Date();
+  return isoDate(d.getFullYear(), d.getMonth(), d.getDate());
+};
+const dateLabel = (v) => {
   if (!DP_ISO.test(v)) return "";
   const [y, m, d] = v.split("-").map(Number);
   return `${DP_MONTHS[m - 1]} ${d}, ${y}`;
 };
+const timeValue = (h, m) => `${pad2(h)}:${pad2(m)}`;
+const hourLabel = (h) => `${h % 12 || 12} ${h >= 12 ? "PM" : "AM"}`;
+const timeLabel = (v) => {
+  if (!TIME_RE.test(v)) return "";
+  const [h, m] = v.split(":").map(Number);
+  return `${h % 12 || 12}:${pad2(m)} ${h >= 12 ? "PM" : "AM"}`;
+};
 
-let dpCurrent = null;
+const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+let activePicker = null;
 
-function createDatePicker(input, { placeholder = "Select a date" } = {}) {
-  if (!input || input.dataset.dp) return;
-  input.dataset.dp = "1";
+function createPicker(input, { placeholder, icon, popClass, popLabel, popHeight, labelOf, prepare, draw, onClick, onChange }) {
+  if (!input || input.dataset.picker) return;
+  input.dataset.picker = "1";
 
-  const read = () => dpNative.get.call(input);
+  const read = () => nativeValue.get.call(input);
 
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "date-btn";
-  btn.id = `${input.id || "date"}Btn`;
+  btn.id = `${input.id}Btn`;
   btn.setAttribute("aria-haspopup", "dialog");
   btn.setAttribute("aria-expanded", "false");
-  btn.innerHTML = `<span class="dp-text"></span>${DP_ICON}`;
+  btn.innerHTML = `<span class="dp-text"></span>${icon}`;
   const text = btn.querySelector(".dp-text");
 
   const wrap = document.createElement("div");
@@ -42,95 +57,63 @@ function createDatePicker(input, { placeholder = "Select a date" } = {}) {
   wrap.append(btn);
 
   const pop = document.createElement("div");
-  pop.className = "calendar";
+  pop.className = popClass;
   pop.hidden = true;
   pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", "Choose a date");
+  pop.setAttribute("aria-label", popLabel);
   document.body.append(pop);
 
   const sync = () => {
-    const t = dpLabel(read());
-    text.textContent = t || placeholder;
-    btn.classList.toggle("filled", !!t);
+    const label = labelOf(read());
+    text.textContent = label || placeholder;
+    btn.classList.toggle("filled", !!label);
   };
 
   Object.defineProperty(input, "value", {
     configurable: true,
-    get() { return dpNative.get.call(this); },
-    set(v) { dpNative.set.call(this, v); sync(); },
+    get() { return nativeValue.get.call(this); },
+    set(v) { nativeValue.set.call(this, v); sync(); },
   });
 
   input.type = "hidden";
   input.after(wrap);
   document.querySelector(`label[for="${input.id}"]`)?.setAttribute("for", btn.id);
   input.form?.addEventListener("reset", () => {
-    dpNative.set.call(input, "");
+    nativeValue.set.call(input, "");
     sync();
   });
   sync();
 
-  let view = { y: 0, m: 0 };
-
   const place = () => {
     const r = btn.getBoundingClientRect();
-    const h = pop.offsetHeight || 340;
+    const h = pop.offsetHeight || popHeight;
     const spaceBelow = window.innerHeight - r.bottom;
     const top = spaceBelow >= h + 12 || r.top < h + 12 ? r.bottom + 6 : r.top - h - 6;
     pop.style.top = `${Math.max(8, top)}px`;
     pop.style.left = `${Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - pop.offsetWidth - 8))}px`;
   };
 
-  const render = () => {
-    const now = new Date();
-    const todayIso = dpIso(now.getFullYear(), now.getMonth(), now.getDate());
-    const value = read();
-    const { y, m } = view;
-    const first = new Date(y, m, 1).getDay();
-    const days = new Date(y, m + 1, 0).getDate();
-    const from = Math.min(now.getFullYear() - 1, y);
-    const to = Math.max(now.getFullYear() + 5, y);
-    const years = [];
-    for (let i = from; i <= to; i++) years.push(i);
-
-    let cells = DP_DOW.map((d) => `<span class="cal-dow">${d}</span>`).join("") + "<span></span>".repeat(first);
-    for (let d = 1; d <= days; d++) {
-      const v = dpIso(y, m, d);
-      cells += `<button class="cal-day${v === value ? " sel" : ""}${v === todayIso ? " today" : ""}" data-day="${d}" type="button">${d}</button>`;
-    }
-
-    pop.innerHTML = `<div class="cal-head">
-      <button class="cal-nav" data-nav="-1" type="button" aria-label="Previous month">&lsaquo;</button>
-      <select class="cal-month" aria-label="Month">${DP_MONTHS.map((n, i) => `<option value="${i}"${i === m ? " selected" : ""}>${n}</option>`).join("")}</select>
-      <select class="cal-year" aria-label="Year">${years.map((n) => `<option${n === y ? " selected" : ""}>${n}</option>`).join("")}</select>
-      <button class="cal-nav" data-nav="1" type="button" aria-label="Next month">&rsaquo;</button>
-    </div>
-    <div class="cal-grid">${cells}</div>
-    <div class="cal-foot"><button class="cal-link" type="button" data-today>Today</button><button class="cal-link" type="button" data-clear>Clear</button></div>`;
-  };
-
   const api = {
     close() {
       pop.hidden = true;
       btn.setAttribute("aria-expanded", "false");
-      if (dpCurrent === api) dpCurrent = null;
+      if (activePicker === api) activePicker = null;
     },
   };
 
+  const redraw = () => {
+    draw(pop, read());
+    place();
+  };
+
   const open = () => {
-    if (dpCurrent && dpCurrent !== api) dpCurrent.close();
-    const v = read();
-    const now = new Date();
-    if (DP_ISO.test(v)) {
-      const [y, m] = v.split("-").map(Number);
-      view = { y, m: m - 1 };
-    } else {
-      view = { y: now.getFullYear(), m: now.getMonth() };
-    }
-    render();
+    if (activePicker && activePicker !== api) activePicker.close();
+    prepare(read());
+    draw(pop, read());
     pop.hidden = false;
     place();
     btn.setAttribute("aria-expanded", "true");
-    dpCurrent = api;
+    activePicker = api;
   };
 
   const commit = (value) => {
@@ -141,33 +124,10 @@ function createDatePicker(input, { placeholder = "Select a date" } = {}) {
     btn.focus();
   };
 
+  const ctx = { pop, commit, redraw };
   btn.addEventListener("click", () => (pop.hidden ? open() : api.close()));
-
-  pop.addEventListener("click", (e) => {
-    const nav = e.target.closest("[data-nav]");
-    const day = e.target.closest("[data-day]");
-    if (nav) {
-      view.m += Number(nav.dataset.nav);
-      if (view.m < 0) { view.m = 11; view.y--; }
-      if (view.m > 11) { view.m = 0; view.y++; }
-      render();
-      place();
-    } else if (day) {
-      commit(dpIso(view.y, view.m, Number(day.dataset.day)));
-    } else if (e.target.closest("[data-today]")) {
-      const now = new Date();
-      commit(dpIso(now.getFullYear(), now.getMonth(), now.getDate()));
-    } else if (e.target.closest("[data-clear]")) {
-      commit("");
-    }
-  });
-
-  pop.addEventListener("change", (e) => {
-    if (e.target.classList.contains("cal-month")) view.m = Number(e.target.value);
-    if (e.target.classList.contains("cal-year")) view.y = Number(e.target.value);
-    render();
-    place();
-  });
+  pop.addEventListener("click", (e) => onClick(e, ctx));
+  pop.addEventListener("change", (e) => onChange(e, ctx));
 
   document.addEventListener("click", (e) => {
     const path = e.composedPath();
@@ -183,174 +143,136 @@ function createDatePicker(input, { placeholder = "Select a date" } = {}) {
   window.addEventListener("scroll", () => !pop.hidden && place(), true);
 }
 
-const TP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>';
-const tpNative = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-const tpPad = (n) => String(n).padStart(2, "0");
-const tpFormat = (h, m) => `${tpPad(h)}:${tpPad(m)}`;
-const tpLabel = (v) => {
-  if (!/^\d{2}:\d{2}$/.test(v)) return "";
-  const [h, m] = v.split(":").map(Number);
-  const period = h >= 12 ? "PM" : "AM";
-  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-  return `${h12}:${tpPad(m)} ${period}`;
-};
+function createDatePicker(input, { placeholder = "Select a date" } = {}) {
+  let view = { y: 0, m: 0 };
 
-let tpCurrent = null;
+  createPicker(input, {
+    placeholder,
+    icon: DP_ICON,
+    popClass: "calendar",
+    popLabel: "Choose a date",
+    popHeight: 340,
+    labelOf: dateLabel,
+
+    prepare(value) {
+      const now = new Date();
+      const [y, m] = DP_ISO.test(value) ? value.split("-").map(Number) : [now.getFullYear(), now.getMonth() + 1];
+      view = { y, m: m - 1 };
+    },
+
+    draw(pop, value) {
+      const now = new Date();
+      const today = todayIso();
+      const { y, m } = view;
+      const first = new Date(y, m, 1).getDay();
+      const days = new Date(y, m + 1, 0).getDate();
+      const from = Math.min(now.getFullYear() - 1, y);
+      const to = Math.max(now.getFullYear() + 5, y);
+      const years = [];
+      for (let i = from; i <= to; i++) years.push(i);
+
+      let cells = DP_DOW.map((d) => `<span class="cal-dow">${d}</span>`).join("") + "<span></span>".repeat(first);
+      for (let d = 1; d <= days; d++) {
+        const v = isoDate(y, m, d);
+        cells += `<button class="cal-day${v === value ? " sel" : ""}${v === today ? " today" : ""}" data-day="${d}" type="button">${d}</button>`;
+      }
+
+      pop.innerHTML = `<div class="cal-head">
+        <button class="cal-nav" data-nav="-1" type="button" aria-label="Previous month">&lsaquo;</button>
+        <select class="cal-month" aria-label="Month">${DP_MONTHS.map((n, i) => `<option value="${i}"${i === m ? " selected" : ""}>${n}</option>`).join("")}</select>
+        <select class="cal-year" aria-label="Year">${years.map((n) => `<option${n === y ? " selected" : ""}>${n}</option>`).join("")}</select>
+        <button class="cal-nav" data-nav="1" type="button" aria-label="Next month">&rsaquo;</button>
+      </div>
+      <div class="cal-grid">${cells}</div>
+      <div class="cal-foot"><button class="cal-link" type="button" data-today>Today</button><button class="cal-link" type="button" data-clear>Clear</button></div>`;
+    },
+
+    onClick(e, { commit, redraw }) {
+      const nav = e.target.closest("[data-nav]");
+      const day = e.target.closest("[data-day]");
+      if (nav) {
+        view.m += Number(nav.dataset.nav);
+        if (view.m < 0) { view.m = 11; view.y--; }
+        if (view.m > 11) { view.m = 0; view.y++; }
+        redraw();
+      } else if (day) {
+        commit(isoDate(view.y, view.m, Number(day.dataset.day)));
+      } else if (e.target.closest("[data-today]")) {
+        commit(todayIso());
+      } else if (e.target.closest("[data-clear]")) {
+        commit("");
+      }
+    },
+
+    onChange(e, { redraw }) {
+      if (e.target.classList.contains("cal-month")) view.m = Number(e.target.value);
+      if (e.target.classList.contains("cal-year")) view.y = Number(e.target.value);
+      redraw();
+    },
+  });
+}
 
 function createTimePicker(input, { placeholder = "Select a time" } = {}) {
-  if (!input || input.dataset.tp) return;
-  input.dataset.tp = "1";
+  let time = { h: 12, m: 0 };
 
-  const read = () => tpNative.get.call(input);
+  createPicker(input, {
+    placeholder,
+    icon: TP_ICON,
+    popClass: "time-picker",
+    popLabel: "Choose a time",
+    popHeight: 320,
+    labelOf: timeLabel,
 
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "date-btn";
-  btn.id = `${input.id || "time"}Btn`;
-  btn.setAttribute("aria-haspopup", "dialog");
-  btn.setAttribute("aria-expanded", "false");
-  btn.innerHTML = `<span class="dp-text"></span>${TP_ICON}`;
-  const text = btn.querySelector(".dp-text");
-
-  const wrap = document.createElement("div");
-  wrap.className = "dp";
-  wrap.append(btn);
-
-  const pop = document.createElement("div");
-  pop.className = "time-picker";
-  pop.hidden = true;
-  pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", "Choose a time");
-  document.body.append(pop);
-
-  const sync = () => {
-    const t = tpLabel(read());
-    text.textContent = t || placeholder;
-    btn.classList.toggle("filled", !!t);
-  };
-
-  Object.defineProperty(input, "value", {
-    configurable: true,
-    get() { return tpNative.get.call(this); },
-    set(v) { tpNative.set.call(this, v); sync(); },
-  });
-
-  input.type = "hidden";
-  input.after(wrap);
-  document.querySelector(`label[for="${input.id}"]`)?.setAttribute("for", btn.id);
-  input.form?.addEventListener("reset", () => {
-    tpNative.set.call(input, "");
-    sync();
-  });
-  sync();
-
-  const place = () => {
-    const r = btn.getBoundingClientRect();
-    const h = pop.offsetHeight || 320;
-    const spaceBelow = window.innerHeight - r.bottom;
-    const top = spaceBelow >= h + 12 || r.top < h + 12 ? r.bottom + 6 : r.top - h - 6;
-    pop.style.top = `${Math.max(8, top)}px`;
-    pop.style.left = `${Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - pop.offsetWidth - 8))}px`;
-  };
-
-  const render = (hour = 12, minute = 0) => {
-    const hours = Array.from({ length: 24 }, (_, i) => i);
-    const minutes = Array.from({ length: 60 }, (_, i) => i);
-    
-    const hourOpts = hours.map((h) => {
-      const period = h >= 12 ? "PM" : "AM";
-      const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-      return `<option value="${h}"${h === hour ? " selected" : ""}>${h12} ${period}</option>`;
-    }).join("");
-    
-    const minOpts = minutes.map((m) => 
-      `<option value="${m}"${m === minute ? " selected" : ""}>${tpPad(m)}</option>`
-    ).join("");
-
-    pop.innerHTML = `<div class="tp-head"><h4>Select Time</h4></div>
-      <div class="tp-body">
-        <div class="tp-col">
-          <label class="tp-label">Hour</label>
-          <select class="tp-select tp-hour" aria-label="Hour">${hourOpts}</select>
-        </div>
-        <div class="tp-sep">:</div>
-        <div class="tp-col">
-          <label class="tp-label">Minute</label>
-          <select class="tp-select tp-minute" aria-label="Minute">${minOpts}</select>
-        </div>
-      </div>
-      <div class="tp-foot">
-        <button class="cal-link" type="button" data-now>Now</button>
-        <button class="cal-link" type="button" data-clear>Clear</button>
-      </div>`;
-  };
-
-  const api = {
-    close() {
-      pop.hidden = true;
-      btn.setAttribute("aria-expanded", "false");
-      if (tpCurrent === api) tpCurrent = null;
+    prepare(value) {
+      if (TIME_RE.test(value)) {
+        const [h, m] = value.split(":").map(Number);
+        time = { h, m };
+      } else {
+        const now = new Date();
+        time = { h: now.getHours(), m: now.getMinutes() };
+      }
     },
-  };
 
-  const open = () => {
-    if (tpCurrent && tpCurrent !== api) tpCurrent.close();
-    const v = read();
-    let h = 12, m = 0;
-    if (/^\d{2}:\d{2}$/.test(v)) {
-      [h, m] = v.split(":").map(Number);
-    } else {
-      const now = new Date();
-      h = now.getHours();
-      m = now.getMinutes();
-    }
-    render(h, m);
-    pop.hidden = false;
-    place();
-    btn.setAttribute("aria-expanded", "true");
-    tpCurrent = api;
-  };
+    draw(pop) {
+      const hourOpts = Array.from({ length: 24 }, (_, h) =>
+        `<option value="${h}"${h === time.h ? " selected" : ""}>${hourLabel(h)}</option>`
+      ).join("");
+      const minOpts = Array.from({ length: 60 }, (_, m) =>
+        `<option value="${m}"${m === time.m ? " selected" : ""}>${pad2(m)}</option>`
+      ).join("");
 
-  const commit = (value) => {
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    api.close();
-    btn.focus();
-  };
+      pop.innerHTML = `<div class="tp-head"><h4>Select Time</h4></div>
+        <div class="tp-body">
+          <div class="tp-col">
+            <label class="tp-label">Hour</label>
+            <select class="tp-select tp-hour" aria-label="Hour">${hourOpts}</select>
+          </div>
+          <div class="tp-sep">:</div>
+          <div class="tp-col">
+            <label class="tp-label">Minute</label>
+            <select class="tp-select tp-minute" aria-label="Minute">${minOpts}</select>
+          </div>
+        </div>
+        <div class="tp-foot">
+          <button class="cal-link" type="button" data-now>Now</button>
+          <button class="cal-link" type="button" data-clear>Clear</button>
+        </div>`;
+    },
 
-  btn.addEventListener("click", () => (pop.hidden ? open() : api.close()));
+    onClick(e, { commit }) {
+      if (e.target.closest("[data-now]")) {
+        const now = new Date();
+        commit(timeValue(now.getHours(), now.getMinutes()));
+      } else if (e.target.closest("[data-clear]")) {
+        commit("");
+      }
+    },
 
-  pop.addEventListener("click", (e) => {
-    if (e.target.closest("[data-now]")) {
-      const now = new Date();
-      commit(tpFormat(now.getHours(), now.getMinutes()));
-    } else if (e.target.closest("[data-clear]")) {
-      commit("");
-    }
+    onChange(e, { pop, commit }) {
+      if (!e.target.matches(".tp-hour, .tp-minute")) return;
+      commit(timeValue(Number(pop.querySelector(".tp-hour").value), Number(pop.querySelector(".tp-minute").value)));
+    },
   });
-
-  pop.addEventListener("change", (e) => {
-    if (e.target.classList.contains("tp-hour") || e.target.classList.contains("tp-minute")) {
-      const h = Number(pop.querySelector(".tp-hour").value);
-      const m = Number(pop.querySelector(".tp-minute").value);
-      commit(tpFormat(h, m));
-      render(h, m);
-    }
-  });
-
-  document.addEventListener("click", (e) => {
-    const path = e.composedPath();
-    if (!pop.hidden && !path.includes(pop) && !path.includes(btn)) api.close();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !pop.hidden) {
-      api.close();
-      btn.focus();
-    }
-  });
-  window.addEventListener("resize", () => !pop.hidden && place());
-  window.addEventListener("scroll", () => !pop.hidden && place(), true);
 }
 
 const LOGIN_PAGE = "index.html";
@@ -387,6 +309,11 @@ const initials = (name) => {
 const displayName = (u) => u.name || u.fullName || u.fullname || u.displayName || u.username || u.email || u.id;
 const floorName = (n) => ({ 1: "1st Floor", 2: "2nd Floor" }[n] || `Floor ${n}`);
 const isPending = (x) => !x.status || x.status === "pending";
+const uidOf = (u) => u.uid || u.id;
+const firstNameOf = (name) => {
+  const raw = String(name || "");
+  return raw.includes("@") ? "" : raw.trim().split(/\s+/)[0];
+};
 
 const svg = (paths) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
@@ -441,6 +368,21 @@ async function run(btn, fn) {
   }
 }
 
+async function withDrafting(btn, task) {
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = "Drafting…";
+  try {
+    await task();
+  } catch (err) {
+    console.error(err);
+    toast(explainAiError(err), "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+
 let confirmResolve = null;
 function settleConfirm(value) {
   if (!confirmResolve) return;
@@ -491,6 +433,14 @@ function resetGatePane() {
   $("#glMain").hidden = false;
 }
 
+const PAGE_DESC = {
+  "manage-rooms": "Add or remove rooms, set their status and handle reservations.",
+  "repair-request": "Confirm or reject repair requests sent by tenants. Handled requests move to Request History.",
+  "user-bills": "Pick a tenant and the bill fills in from Meter Bill Setup. Review it and send.",
+  "announcements": "Send private notices to individual tenants or post public announcements.",
+  "gate-log": "Who timed in and out of the boarding house, and when. Click a tenant to see their time monitoring."
+};
+
 function showSection(id) {
   const btn = $(`.nav-btn[data-target="${id}"]`);
   const view = document.getElementById(id);
@@ -502,16 +452,8 @@ function showSection(id) {
   const title = $(".nav-text", btn).textContent;
   $("#pageTitle").textContent = title;
   document.title = title;
-  
-  const descriptions = {
-    "manage-rooms": "Add or remove rooms, set their status and handle reservations.",
-    "repair-request": "Confirm or reject repair requests sent by tenants. Handled requests move to Request History.",
-    "user-bills": "Pick a tenant and the bill fills in from Meter Bill Setup. Review it and send.",
-    "announcements": "Send private notices to individual tenants or post public announcements.",
-    "gate-log": "Who timed in and out of the boarding house, and when. Click a tenant to see their time monitoring."
-  };
-  $("#pageDesc").textContent = descriptions[id] || "";
-  
+  $("#pageDesc").textContent = PAGE_DESC[id] || "";
+
   resetGatePane();
 }
 $$(".nav-btn[data-target]").forEach((btn) =>
@@ -609,6 +551,7 @@ const STATUS = {
 const capacityOf = (r) => Number(r.capacity) || (r.bedType === "double" ? (Number(r.deckCount) || 1) * 2 : 1);
 const occupantsOf = (r) => Math.min(capacityOf(r), Math.max(Number(r.occupants) || 0, tenantsOf(r).length));
 const fillStatus = (occupants, capacity) => (occupants >= capacity ? "occupied" : "available");
+const decksOf = (r) => Number(r.deckCount) || Math.ceil(capacityOf(r) / 2);
 function statusOf(r) {
   if (r.status === "maintenance") return "maintenance";
   if (tenantsOf(r).some((t) => t.reserved)) return "reserved";
@@ -625,11 +568,197 @@ const emptyRow = (title, text, icon = ICON.inbox) =>
 const statCard = (label, value, dot = "") =>
   `<div class="stat-card"><div class="stat-label">${dot ? `<span class="dot ${dot}"></span>` : ""}${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`;
 
+const PHOTO_MAX = 4;
+const PHOTO_WIDTH = 800;
+const PHOTO_CHARS = 180000;
+const photosOf = (r) => (Array.isArray(r.photos) ? r.photos.filter((p) => typeof p === "string" && p.startsWith("data:image/")) : []);
+const clamp = (n) => Math.min(1, Math.max(0, n));
+
+const loadImage = (src) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Couldn't open that picture. Use a JPG or PNG file."));
+    img.src = src;
+  });
+
+function createPhotoField(root, onChange = () => {}) {
+  root.innerHTML = `<input type="file" accept="image/*" multiple hidden />
+    <div class="photo-grid"></div>
+    <button type="button" class="btn btn-ghost btn-sm" data-photo="add">Add pictures</button>
+    <div class="photo-crop" hidden>
+      <p class="crop-hint">Drag the picture to position it.</p>
+      <div class="crop-frame" tabindex="0" aria-label="Picture position. Use the arrow keys to move it."><img alt="" draggable="false" /></div>
+      <label class="crop-zoom">Zoom <input type="range" min="1" max="3" step="0.01" /></label>
+      <div class="crop-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-photo="cancel">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" data-photo="use">Use photo</button>
+      </div>
+    </div>`;
+  const input = $("input[type=file]", root);
+  const grid = $(".photo-grid", root);
+  const addBtn = $('[data-photo="add"]', root);
+  const crop = $(".photo-crop", root);
+  const frame = $(".crop-frame", root);
+  const view = $("img", frame);
+  const zoom = $("input[type=range]", root);
+  let items = [];
+  let queue = [];
+  let draft = null;
+  let drag = null;
+  let session = 0;
+
+  const size = () => {
+    const ratio = draft.img.naturalWidth / draft.img.naturalHeight / (4 / 3);
+    return { w: Math.max(1, ratio) * draft.zoom, h: Math.max(1, 1 / ratio) * draft.zoom };
+  };
+  const paint = () => {
+    const { w, h } = size();
+    Object.assign(view.style, { width: `${w * 100}%`, height: `${h * 100}%`, left: `${(1 - w) * draft.px * 100}%`, top: `${(1 - h) * draft.py * 100}%` });
+  };
+  const move = (dx, dy) => {
+    const { w, h } = size();
+    if (w > 1) draft.px = clamp(draft.px - dx / (frame.clientWidth * (w - 1)));
+    if (h > 1) draft.py = clamp(draft.py - dy / (frame.clientHeight * (h - 1)));
+    paint();
+  };
+  const render = () => {
+    grid.innerHTML = items
+      .map(
+        (p, i) => `<figure class="photo-item">
+          <img src="${esc(p.data)}" alt="Room picture ${i + 1}" />
+          ${i === 0 ? '<span class="photo-cover">Cover</span>' : ""}
+          <figcaption>
+            <button type="button" data-photo="adjust" data-index="${i}">Adjust</button>
+            <button type="button" data-photo="remove" data-index="${i}">Remove</button>
+          </figcaption>
+        </figure>`
+      )
+      .join("");
+    addBtn.hidden = !!draft || items.length >= PHOTO_MAX;
+    crop.hidden = !draft;
+  };
+  const edit = async (next) => {
+    const mine = session;
+    const img = await loadImage(next.src);
+    if (mine !== session) return;
+    draft = { ...next, img };
+    view.src = next.src;
+    zoom.value = draft.zoom;
+    render();
+    paint();
+    frame.focus();
+  };
+  const nextInQueue = async () => {
+    const file = queue.shift();
+    if (!file) return;
+    try {
+      await edit({ src: URL.createObjectURL(file), zoom: 1, px: 0.5, py: 0.5, index: -1 });
+    } catch (err) {
+      fail(err);
+      await nextInQueue();
+    }
+  };
+  const exportDraft = () => {
+    const { img, px, py } = draft;
+    const { w, h } = size();
+    const sw = img.naturalWidth / w;
+    const sh = img.naturalHeight / h;
+    const canvas = document.createElement("canvas");
+    let width = PHOTO_WIDTH;
+    let quality = 0.82;
+    let data = "";
+    do {
+      canvas.width = width;
+      canvas.height = width * 0.75;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, (img.naturalWidth - sw) * px, (img.naturalHeight - sh) * py, sw, sh, 0, 0, canvas.width, canvas.height);
+      data = canvas.toDataURL("image/jpeg", quality);
+      if (quality > 0.5) quality -= 0.1;
+      else width -= 100;
+    } while (data.length > PHOTO_CHARS && width >= 300);
+    return data;
+  };
+  const changed = () => onChange(items.map((p) => p.data));
+
+  input.addEventListener("change", () => {
+    const files = [...input.files].filter((f) => f.type.startsWith("image/"));
+    const room = PHOTO_MAX - items.length;
+    if (files.length > room) toast(`A room can have up to ${PHOTO_MAX} pictures.`, "error");
+    queue = files.slice(0, room);
+    input.value = "";
+    if (queue.length) root.hidden = false;
+    nextInQueue();
+  });
+  zoom.addEventListener("input", () => {
+    if (!draft) return;
+    draft.zoom = Number(zoom.value);
+    paint();
+  });
+  frame.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    frame.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  frame.addEventListener("pointermove", (e) => {
+    if (!drag || !draft) return;
+    move(e.clientX - drag.x, e.clientY - drag.y);
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  ["pointerup", "pointercancel"].forEach((type) => frame.addEventListener(type, () => (drag = null)));
+  frame.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key];
+    if (!step || !draft) return;
+    e.preventDefault();
+    move(...step);
+  });
+  root.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-photo]");
+    if (!btn) return;
+    const act = btn.dataset.photo;
+    const i = Number(btn.dataset.index);
+    if (act === "add") input.click();
+    else if (act === "adjust") edit({ ...items[i], index: i }).catch(fail);
+    else if (act === "remove") {
+      items.splice(i, 1);
+      draft = null;
+      render();
+      changed();
+    } else {
+      if (act === "use") {
+        const { src, zoom: z, px, py, index } = draft;
+        const item = { src, zoom: z, px, py, data: exportDraft() };
+        if (index < 0) items.push(item);
+        else items[index] = item;
+        changed();
+      }
+      draft = null;
+      render();
+      nextInQueue();
+    }
+  });
+
+  return {
+    pick: () => input.click(),
+    set(list) {
+      session++;
+      items = list.map((data) => ({ data, src: data, zoom: 1, px: 0.5, py: 0.5 }));
+      queue = [];
+      draft = null;
+      render();
+    },
+    list: () => items.map((p) => p.data),
+    busy: () => !!draft,
+  };
+}
+
 function roomCard(r) {
   const st = statusOf(r);
   const cap = capacityOf(r);
   const occ = occupantsOf(r);
-  const decks = Number(r.deckCount) || 0;
+  const decks = decksOf(r);
   const isDouble = r.bedType === "double";
   const bedText = isDouble ? `${decks} double deck${decks === 1 ? "" : "s"}` : "Single bed";
   const id = esc(r.id);
@@ -639,16 +768,6 @@ function roomCard(r) {
     people.length ? esc(people.map((t) => (t.reserved ? `${t.name} (reserved)` : t.name)).join(", ")) : "No tenant yet"
   }</span><span class="rtl-open">View</span></div>`;
 
-  const occupancy =
-    (st === "occupied" || st === "available") && cap > 1
-      ? `<div class="occupancy"><span>Occupants</span>
-           <div class="stepper small">
-             <button type="button" data-action="occ-dec" data-id="${id}" aria-label="One less person">−</button>
-             <span class="stepper-val">${occ}/${cap}</span>
-             <button type="button" data-action="occ-inc" data-id="${id}" aria-label="One more person">+</button>
-           </div></div>`
-      : "";
-
   const statusButtons = Object.keys(STATUS)
     .map(
       (k) =>
@@ -656,8 +775,11 @@ function roomCard(r) {
     )
     .join("");
 
+  const cover = photosOf(r)[0];
+
   return `
-    <article class="room-card clickable" data-room="${id}" tabindex="0" title="Click to see the tenant">
+    <article class="room-card clickable" data-room="${id}" tabindex="0" title="Click to see the room">
+      ${cover ? `<img class="room-cover" src="${esc(cover)}" alt="Picture of ${esc(r.name)}" />` : ""}
       <div class="room-top">
         <h3>${esc(r.name)}</h3>
         <span class="badge ${st}">${esc(makeLabel(st, occ, cap))}</span>
@@ -669,7 +791,6 @@ function roomCard(r) {
         <li>${ICON.card}${Number(r.rent) > 0 ? `Rent: ${peso(r.rent)}/month` : "Rent: not set"}</li>
       </ul>
       ${tenantLine}
-      ${occupancy}
       <div class="status-group" role="group" aria-label="Set room status">${statusButtons}</div>
       <button type="button" class="remove-btn" data-action="remove-room" data-id="${id}">${ICON.trash}Remove room</button>
     </article>`;
@@ -725,7 +846,142 @@ function renderTenantModal() {
         st === "maintenance" ? "This room is under maintenance." : st === "available" ? "Nobody is staying in this room." : "No tenant is recorded for this room."
       }</p>`;
   renderTenantPick(r);
+  renderRoomDetails(r);
 }
+
+let galleryIndex = 0;
+
+function renderRoomDetails(r) {
+  const photos = photosOf(r);
+  galleryIndex = Math.min(galleryIndex, Math.max(0, photos.length - 1));
+  $("#roomGallery").innerHTML = photos.length
+    ? `<img class="gallery-main" src="${esc(photos[galleryIndex])}" alt="Picture ${galleryIndex + 1} of ${esc(r.name)}" />` +
+      (photos.length > 1
+        ? `<div class="gallery-thumbs">${photos
+            .map((p, i) => `<button type="button" data-thumb="${i}" class="${i === galleryIndex ? "active" : ""}" aria-label="Show picture ${i + 1}"><img src="${esc(p)}" alt="" /></button>`)
+            .join("")}</div>`
+        : "")
+    : `<button type="button" class="tenant-empty gallery-add" data-add-photo>No pictures yet. Click to add.</button>`;
+  $("#editPhotosBtn").hidden = !photos.length;
+  const cap = capacityOf(r);
+  const decks = decksOf(r);
+  const info = [
+    ["Floor", floorName(r.floor)],
+    ["Bed type", r.bedType === "double" ? `${decks} double deck${decks === 1 ? "" : "s"}` : "Single bed"],
+    ["Capacity", `${cap} ${cap === 1 ? "person" : "persons"}`],
+    ["Beds left", statusOf(r) === "maintenance" ? 0 : cap - occupantsOf(r)],
+    ["Monthly rent", Number(r.rent) > 0 ? peso(r.rent) : "Not set"],
+  ];
+  $("#roomInfo").innerHTML = info.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("");
+}
+
+const editForm = $("#editRoomForm");
+
+function closeRoomEdit() {
+  editForm.hidden = true;
+  $("#roomInfo").hidden = false;
+  $("#editRoomBtn").hidden = false;
+  $("#editError").hidden = true;
+}
+
+function syncEditForm() {
+  const double = $("#editBed").value === "double";
+  $("#editDeckField").hidden = !double;
+  const decks = Math.floor(Number($("#editDecks").value)) || 0;
+  const cap = double ? decks * 2 : 1;
+  const r = state.rooms.find((x) => x.id === tenantRoomId);
+  const left = r ? Math.max(0, cap - Math.max(Number(r.occupants) || 0, tenantsOf(r).length)) : 0;
+  $("#editHint").textContent = `Capacity: ${cap} ${cap === 1 ? "person" : "persons"} · Beds left: ${left}`;
+}
+
+$("#editRoomBtn").addEventListener("click", () => {
+  const r = state.rooms.find((x) => x.id === tenantRoomId);
+  if (!r) return;
+  $("#editFloor").value = String(r.floor);
+  $("#editBed").value = r.bedType === "double" ? "double" : "single";
+  $("#editDecks").value = r.bedType === "double" ? decksOf(r) : 1;
+  $("#editRent").value = Number(r.rent) > 0 ? r.rent : "";
+  syncEditForm();
+  editForm.hidden = false;
+  $("#roomInfo").hidden = true;
+  $("#editRoomBtn").hidden = true;
+  $("#editFloor").focus();
+});
+
+editForm.addEventListener("input", () => {
+  $("#editError").hidden = true;
+  syncEditForm();
+});
+$("#editCancel").addEventListener("click", closeRoomEdit);
+
+editForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = state.rooms.find((x) => x.id === tenantRoomId);
+  if (!r) return;
+  const err = $("#editError");
+  const showErr = (m) => { err.textContent = m; err.hidden = false; };
+  err.hidden = true;
+
+  const floor = Number($("#editFloor").value);
+  const bedType = $("#editBed").value;
+  const deckCount = bedType === "double" ? Math.floor(Number($("#editDecks").value)) : 0;
+  if (bedType === "double" && !(deckCount >= 1 && deckCount <= MAX_DECKS))
+    return showErr(`Number of double decks must be between 1 and ${MAX_DECKS}.`);
+  const rent = Math.round(Number($("#editRent").value) * 100) / 100;
+  if (!(rent > 0)) return showErr("Enter the monthly rent for this room.");
+
+  const capacity = bedType === "double" ? deckCount * 2 : 1;
+  const staying = Math.max(Number(r.occupants) || 0, tenantsOf(r).length);
+  if (staying > capacity)
+    return showErr(`${staying} persons are in this room. Remove a tenant first or add more beds.`);
+
+  const next = { ...r, floor, bedType, deckCount, capacity, rent };
+  const status = statusOf(next);
+  const btn = $("#editSave");
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "rooms", r.id), {
+      floor, bedType, deckCount, capacity, rent, status,
+      statusLabel: makeLabel(status, occupantsOf(next), capacity),
+      updatedAt: serverTimestamp(),
+    });
+    closeRoomEdit();
+    toast("Room details saved.", "success");
+  } catch (error) {
+    showErr(error.code === "permission-denied" ? "Permission denied. Check your Firestore rules." : error.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+const newPhotos = createPhotoField($("#roomPhotos"));
+const editPhotos = createPhotoField($("#detailPhotos"), async (photos) => {
+  try {
+    await updateDoc(doc(db, "rooms", tenantRoomId), { photos, updatedAt: serverTimestamp() });
+    toast("Pictures saved.", "success");
+  } catch (err) {
+    fail(err);
+  }
+});
+
+$("#editPhotosBtn").addEventListener("click", () => {
+  const box = $("#detailPhotos");
+  box.hidden = !box.hidden;
+  const r = state.rooms.find((x) => x.id === tenantRoomId);
+  if (!box.hidden && r) editPhotos.set(photosOf(r));
+});
+
+$("#roomGallery").addEventListener("click", (e) => {
+  const thumb = e.target.closest("[data-thumb]");
+  const r = state.rooms.find((x) => x.id === tenantRoomId);
+  if (e.target.closest("[data-add-photo]") && r) {
+    editPhotos.set(photosOf(r));
+    return editPhotos.pick();
+  }
+  if (!thumb || !r) return;
+  galleryIndex = Number(thumb.dataset.thumb);
+  renderRoomDetails(r);
+});
 
 const pendingFor = (roomId) =>
   state.reservations.filter((x) => isPending(x) && x.roomId === roomId).sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
@@ -821,6 +1077,10 @@ function openTenantModal(id) {
   tenantRoomId = id;
   $("#tenantAdd").hidden = true;
   $("#tenantPick").value = "";
+  $("#detailPhotos").hidden = true;
+  closeRoomEdit();
+  editPhotos.set([]);
+  galleryIndex = 0;
   openModal($("#tenantModal"));
   renderTenantModal();
 }
@@ -864,10 +1124,7 @@ $("#roomGrid").addEventListener("keydown", (e) => {
 });
 
 function renderRooms() {
-  const sorted = [...state.rooms].sort(
-    (a, b) => (a.floor - b.floor) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true })
-  );
-  const list = sorted.filter((r) => floorFilter === "all" || String(r.floor) === floorFilter);
+  const list = sortedRooms().filter((r) => floorFilter === "all" || String(r.floor) === floorFilter);
 
   $("#roomGrid").innerHTML = list.length
     ? list.map(roomCard).join("")
@@ -928,29 +1185,6 @@ async function setStatus(id, status) {
   toast(`${r.name} marked as ${STATUS[status].badge.toLowerCase()}.`, "success");
 }
 
-async function changeOccupants(id, delta) {
-  const r = state.rooms.find((x) => x.id === id);
-  if (!r) return;
-  const st = statusOf(r);
-  if (st !== "occupied" && st !== "available") return;
-  const cap = capacityOf(r);
-  const people = tenantsOf(r);
-  const current = occupantsOf(r);
-  const next = Math.min(cap, Math.max(0, current + delta));
-  if (next < people.length) return toast("Remove a tenant by name: click the room card.", "error");
-  if (next === current) return;
-  const status = fillStatus(next, cap);
-  await updateDoc(doc(db, "rooms", id), {
-    status,
-    occupants: next,
-    statusLabel: makeLabel(status, next, cap),
-    reservedFor: null,
-    reservedUserId: null,
-    tenants: people,
-    updatedAt: serverTimestamp(),
-  });
-}
-
 async function removeRoom(id) {
   const r = state.rooms.find((x) => x.id === id);
   if (!r) return;
@@ -986,6 +1220,7 @@ function syncRoomForm() {
 }
 $("#addRoomBtn").addEventListener("click", () => {
   roomForm.reset();
+  newPhotos.set([]);
   $("#roomError").hidden = true;
   syncRoomForm();
   openModal($("#roomModal"));
@@ -1023,12 +1258,15 @@ roomForm.addEventListener("submit", async (e) => {
   const rent = Math.round(Number($("#roomRent").value) * 100) / 100;
   if (!(rent > 0)) return showErr("Enter the monthly rent for this room.");
 
+  if (newPhotos.busy()) return showErr('Press "Use photo" or "Cancel" on the picture first.');
+
   const capacity = bedType === "double" ? deckCount * 2 : 1;
   const btn = $("#roomSubmit");
   btn.disabled = true;
   try {
     await addDoc(collection(db, "rooms"), {
       name, floor, bedType, deckCount, capacity, rent,
+      photos: newPhotos.list(),
       occupants: 0, status: "available", statusLabel: "Available",
       reservedFor: null, reservedUserId: null,
       createdAt: serverTimestamp(),
@@ -1164,30 +1402,24 @@ function aiBlock(r, busy) {
   return busy ? `<span class="req-meta ai-wait">Sorting with AI…</span>` : "";
 }
 
-function repairItem(r, handled) {
+function repairItem(r) {
   const who = r.userName || r.userEmail || "Unknown user";
   const title = r.title || r.issue || r.category || "Repair request";
   const desc = r.description || r.details || "";
   const id = esc(r.id);
-  const status = handled ? String(r.status) : "";
   return `
     <div class="req-item">
       <div class="avatar-initial">${esc(initials(who))}</div>
       <div class="req-main">
-        <div class="req-title">
-          <strong>${esc(title)}</strong>
-          ${handled ? `<span class="badge ${esc(status)}">${esc(cap1(status))}</span>` : ""}
-        </div>
+        <div class="req-title"><strong>${esc(title)}</strong></div>
         <span class="req-sub">${esc(who)}${r.roomName ? ` · ${esc(r.roomName)}` : ""} · ${esc(fmtDate(r.createdAt))}</span>
-        ${aiBlock(r, !handled && triageBusy.has(r.id))}
+        ${aiBlock(r, triageBusy.has(r.id))}
         ${desc && !r.aiSummary ? `<p class="req-desc">${esc(desc)}</p>` : ""}
-        ${handled && r.handledAt ? `<span class="req-meta">${esc(cap1(status))} on ${esc(fmtDate(r.handledAt))}</span>` : ""}
       </div>
-      ${handled ? "" : `
       <div class="req-actions">
         <button class="btn btn-success btn-sm" type="button" data-action="confirm-repair" data-id="${id}">Confirm</button>
         <button class="btn btn-reject btn-sm" type="button" data-action="reject-repair" data-id="${id}">Reject</button>
-      </div>`}
+      </div>
     </div>`;
 }
 
@@ -1199,7 +1431,7 @@ function renderRepairs() {
 
   $("#repairCount").textContent = pending.length;
   $("#repairList").innerHTML = pending.length
-    ? pending.map((r) => repairItem(r, false)).join("")
+    ? pending.map(repairItem).join("")
     : emptyRow("No pending requests", "New repair requests from tenants will appear here.", ICON.inbox);
   updateBadges();
 }
@@ -1282,7 +1514,6 @@ function updateBadges() {
 }
 
 const ALL = "__all__";
-const uidOf = (u) => u.uid || u.id;
 
 const tplFor = (uid) => state.templates.find((t) => t.id === uid || t.userId === uid);
 const tplMonth = (m) => {
@@ -1301,13 +1532,13 @@ function allMessage(first, items, total, dueText) {
   ].join("\n");
 }
 
-const roomsSortedAdmin = () =>
+const sortedRooms = () =>
   [...state.rooms].sort((a, b) => (a.floor - b.floor) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
 
 function renderBillRooms() {
   const sel = $("#billRoom");
   const prev = sel.value;
-  const list = roomsSortedAdmin();
+  const list = sortedRooms();
   sel.innerHTML = `<option value="">All rooms</option>` + list.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
   if (prev && list.some((r) => r.id === prev)) sel.value = prev;
 }
@@ -1341,10 +1572,17 @@ const readyTemplates = () => {
   return state.templates.filter((t) => t.userId && !t.sent && Number(t.total) > 0 && (!roomId || t.roomId === roomId));
 };
 
+const billItems = (t) => ({
+  rent: Number(t.rent) || 0,
+  water: Number(t.water) || 0,
+  electricity: Number(t.electricity) || 0,
+  other: Number(t.other) || 0,
+});
+
 function currentBill() {
   const t = tplFor($("#billUser").value);
   if (!t) return null;
-  const items = { rent: Number(t.rent) || 0, water: Number(t.water) || 0, electricity: Number(t.electricity) || 0, other: Number(t.other) || 0 };
+  const items = billItems(t);
   const total = Math.round((Number(t.total) || Object.values(items).reduce((n, v) => n + v, 0)) * 100) / 100;
   return { t, items, total, dueDate: t.dueDate || "", note: t.note || "", roomName: t.roomName || "" };
 }
@@ -1403,7 +1641,7 @@ function autofillBill(resetMessage = false) {
     $("#billTotal").textContent = peso(0);
     return;
   }
-  
+
   const existingBills = state.bills.filter((bill) => bill.userId === uid && bill.status === "unpaid");
   if (existingBills.length > 0) {
     const count = existingBills.length;
@@ -1413,7 +1651,7 @@ function autofillBill(resetMessage = false) {
   } else {
     warn.hidden = true;
   }
-  
+
   const b = currentBill();
   if (!b) {
     hint.textContent = "No saved bill for this tenant yet. Set it up in Meter Bill Setup first.";
@@ -1464,10 +1702,9 @@ async function sendToAll() {
       for (const t of list.slice(i, i + CHUNK)) {
         const person = state.users.find((u) => uidOf(u) === t.userId);
         const total = Math.round((Number(t.total) || 0) * 100) / 100;
-        const items = { rent: Number(t.rent) || 0, water: Number(t.water) || 0, electricity: Number(t.electricity) || 0, other: Number(t.other) || 0 };
+        const items = billItems(t);
         const rawName = String(t.userName || (person ? displayName(person) : ""));
-        const first = rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0];
-        const message = allMessage(first, items, total, fmtDay(t.dueDate));
+        const message = allMessage(firstNameOf(rawName), items, total, fmtDay(t.dueDate));
         const billRef = doc(collection(db, "bills"));
         batch.set(billRef, {
           userId: t.userId,
@@ -1540,21 +1777,16 @@ $("#billForm").addEventListener("submit", async (e) => {
   });
 });
 
-$("#billDraft").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
+$("#billDraft").addEventListener("click", (e) => {
   const tenant = state.users.find((u) => uidOf(u) === $("#billUser").value);
   if (!tenant) return toast("Select a tenant first.", "error");
   const b = currentBill();
   if (!b) return toast("No saved bill for this tenant. Set it up in Meter Bill Setup first.", "error");
   if (!b.dueDate) return toast("This saved bill has no due date. Set it in Meter Bill Setup first.", "error");
 
-  const rawName = String(displayName(tenant));
-  const original = btn.innerHTML;
-  btn.disabled = true;
-  btn.textContent = "Drafting…";
-  try {
-    const text = await draftBillMessage({
-      firstName: rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0],
+  withDrafting(e.currentTarget, async () => {
+    $("#billMessage").value = await draftBillMessage({
+      firstName: firstNameOf(displayName(tenant)),
       roomName: b.roomName,
       items: b.items,
       total: b.total,
@@ -1562,15 +1794,8 @@ $("#billDraft").addEventListener("click", async (e) => {
       note: b.note,
       language: $("#billLang").value,
     });
-    $("#billMessage").value = text;
     toast("Draft ready. Review and edit it before sending.", "success");
-  } catch (err) {
-    console.error(err);
-    toast(explainAiError(err), "error");
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = original;
-  }
+  });
 });
 
 function owingItem(o) {
@@ -1622,8 +1847,7 @@ const writeSummaryCache = (sig, text) => {
 };
 
 function billStats(list) {
-  const now = new Date();
-  const today = dpIso(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = todayIso();
   const s = { count: list.length, total: 0, paidCount: 0, paidTotal: 0, unpaidCount: 0, unpaidTotal: 0, overdueCount: 0, owing: [] };
   const owing = new Map();
   for (const b of list) {
@@ -1876,16 +2100,9 @@ document.addEventListener("keydown", (e) => {
 });
 
 const fmtTime = (hhmm) => {
-  if (!hhmm) return "";
-  const [h, m] = String(hhmm).split(":").map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return "";
-  try {
-    const date = new Date(2000, 0, 1, h, m);
-    if (isNaN(date.getTime())) return "";
-    return date.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
-  } catch (e) {
-    return "";
-  }
+  const [h, m] = String(hhmm || "").split(":").map(Number);
+  if (!(h >= 0 && h <= 23 && m >= 0 && m <= 59)) return "";
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
 };
 
 function renderProofBadge() {
@@ -1908,7 +2125,7 @@ function annItem(a) {
   }
   if (a.place && a.place.trim()) details.push(`Place: ${esc(a.place)}`);
   const detailsHtml = details.length ? `<p class="ann-details">${details.join("<br>")}</p>` : "";
-  
+
   return `
     <div class="req-item">
       <div class="avatar-initial">${esc(initials(a.title))}</div>
@@ -1929,15 +2146,25 @@ function renderAnnouncements() {
     : emptyRow("No announcements yet", "Announcements you post will be listed here.");
 }
 
-$("#annDraft").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
-  const topic = $("#annTopic").value.trim();
+const draftSources = new Map();
+const sourceTopic = (input) => {
+  const typed = input.value.trim();
+  const last = draftSources.get(input.id);
+  return last && last.title === typed ? last.topic : typed;
+};
+function applyDraftTitle(input, topic, title) {
+  if (!title) return;
+  input.value = title;
+  draftSources.set(input.id, { topic, title });
+}
+["#annForm", "#noticeForm"].forEach((sel) => $(sel).addEventListener("reset", () => draftSources.clear()));
+
+$("#annDraft").addEventListener("click", (e) => {
+  const topic = sourceTopic($("#annTopic"));
   if (!topic) return toast("Enter the topic first.", "error");
   const date = $("#annDate").value;
-  const original = btn.innerHTML;
-  btn.disabled = true;
-  btn.textContent = "Drafting…";
-  try {
+
+  withDrafting(e.currentTarget, async () => {
     const draft = await draftAnnouncement({
       topic,
       dateText: date ? fmtDay(date) : "",
@@ -1945,15 +2172,10 @@ $("#annDraft").addEventListener("click", async (e) => {
       place: $("#annPlace").value.trim(),
       language: $("#annLang").value,
     });
+    applyDraftTitle($("#annTopic"), topic, draft.title);
     $("#annMessage").value = draft.message;
     toast("Draft ready. Review and edit it before posting.", "success");
-  } catch (err) {
-    console.error(err);
-    toast(explainAiError(err), "error");
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = original;
-  }
+  });
 });
 
 $("#annForm").addEventListener("submit", async (e) => {
@@ -1968,12 +2190,7 @@ $("#annForm").addEventListener("submit", async (e) => {
   });
   if (!ok) return;
   await run($("#annSubmit"), async () => {
-    const annData = { 
-      title: topic, 
-      message, 
-      createdAt: serverTimestamp(), 
-      sentBy: adminEmail 
-    };
+    const annData = { title: topic, message, createdAt: serverTimestamp(), sentBy: adminEmail };
     const date = $("#annDate").value;
     const time = $("#annTime").value;
     const place = $("#annPlace").value.trim();
@@ -1986,75 +2203,10 @@ $("#annForm").addEventListener("submit", async (e) => {
   });
 });
 
-const normRoom = (v) => String(v || "").toLowerCase().replace(/\s+/g, "");
 const daysBetween = (from, to) => Math.max(0, Math.round((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000));
-const todayIso = () => {
-  const d = new Date();
-  return dpIso(d.getFullYear(), d.getMonth(), d.getDate());
-};
-
-function noticeRecipients(plan, today) {
-  const rows = new Map();
-  const add = (uid, name, extra = {}) => {
-    if (!uid) return;
-    const row = rows.get(uid) || { uid, name, amount: 0, due: "", overdue: false };
-    Object.assign(row, extra);
-    rows.set(uid, row);
-  };
-
-  const owed = new Map();
-  for (const b of state.bills) {
-    if (b.status === "paid" || !b.userId) continue;
-    const row = owed.get(b.userId) || { uid: b.userId, name: b.userName || b.userEmail || "Tenant", amount: 0, due: "", overdue: false };
-    row.amount += Number(b.total) || 0;
-    if (b.dueDate && (!row.due || b.dueDate < row.due)) row.due = b.dueDate;
-    row.overdue = row.overdue || (!!b.dueDate && b.dueDate < today);
-    owed.set(b.userId, row);
-  }
-
-  if (plan.audience === "overdue") {
-    owed.forEach((r) => r.overdue && rows.set(r.uid, r));
-  } else if (plan.audience === "unpaid") {
-    owed.forEach((r) => !r.overdue && rows.set(r.uid, r));
-    state.templates.forEach((t) => {
-      if (t.userId && !t.sent && Number(t.total) > 0 && !owed.has(t.userId)) {
-        add(t.userId, t.userName || "Tenant", { amount: Number(t.total) || 0, due: t.dueDate || "" });
-      }
-    });
-  } else if (plan.audience === "tenants") {
-    const wanted = plan.names.map((n) => n.toLowerCase());
-    state.users.forEach((u) => {
-      const name = String(displayName(u)).toLowerCase();
-      if (u.role !== "admin" && wanted.some((w) => name.includes(w))) {
-        const o = owed.get(uidOf(u));
-        add(uidOf(u), displayName(u), o ? { amount: o.amount, due: o.due, overdue: o.overdue } : {});
-      }
-    });
-  } else {
-    state.users.forEach((u) => {
-      if (u.role === "admin") return;
-      const o = owed.get(uidOf(u));
-      add(uidOf(u), displayName(u), o ? { amount: o.amount, due: o.due, overdue: o.overdue } : {});
-    });
-  }
-
-  let list = [...rows.values()];
-  if (plan.rooms.length) {
-    const wanted = plan.rooms.map(normRoom);
-    const ids = new Set();
-    state.rooms.forEach((r) => {
-      const n = normRoom(r.name);
-      if (wanted.some((w) => w === n || `room${w}` === n)) tenantsOf(r).forEach((t) => t.uid && ids.add(t.uid));
-    });
-    list = list.filter((r) => ids.has(r.uid));
-  }
-  return list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
-}
-
 function noticeText(plan, row, today) {
   const L = plan.labels;
-  const rawName = String(row.name || "");
-  const first = rawName.includes("@") ? "" : rawName.trim().split(/\s+/)[0];
+  const first = firstNameOf(row.name);
   const lines = [first ? `${L.hello} ${first},` : `${L.hello},`, "", plan.intro, ""];
   const facts = [];
   if (plan.kind === "overdue" || plan.kind === "upcoming") {
@@ -2070,65 +2222,10 @@ function noticeText(plan, row, today) {
   return lines.join("\n").slice(0, 500);
 }
 
-function showNoticeResult(kind, title, body, sample) {
-  const box = $("#noticeResult");
-  box.className = `notice-result ${kind}`;
-  box.innerHTML = `<strong>${esc(title)}</strong>${body ? esc(body) : ""}${sample ? `<p>${esc(sample)}</p>` : ""}`;
-  box.hidden = false;
-}
-
-async function sendNotice(promptText) {
-  const today = todayIso();
-  let plan;
-  try {
-    plan = await interpretNotice({ prompt: promptText, rooms: state.rooms.map((r) => r.name), today });
-  } catch (err) {
-    console.error(err);
-    showNoticeResult("warn", "Couldn't understand that", explainAiError(err));
-    return;
-  }
-
-  const recipients = noticeRecipients(plan, today);
-  if (!recipients.length) {
-    const what = plan.audience === "overdue" ? "No tenant is overdue right now." : plan.audience === "unpaid" ? "No tenant has an upcoming payment to remind." : "No tenant matched that.";
-    showNoticeResult("warn", "Nothing sent", what);
-    return;
-  }
-
-  const CHUNK = 400;
-  for (let i = 0; i < recipients.length; i += CHUNK) {
-    const batch = writeBatch(db);
-    for (const row of recipients.slice(i, i + CHUNK)) {
-      queueNotification(batch, row.uid, plan.title, noticeText(plan, row, today), "notice", { noticeKind: plan.kind });
-    }
-    await batch.commit();
-  }
-
-  const names = recipients.map((r) => r.name);
-  await addDoc(collection(db, "noticeLogs"), {
-    prompt: promptText,
-    kind: plan.kind,
-    audience: plan.audience,
-    title: plan.title,
-    count: recipients.length,
-    recipients: names.slice(0, 60),
-    createdAt: serverTimestamp(),
-    sentBy: adminEmail,
-  });
-
-  showNoticeResult(
-    "ok",
-    `Sent privately to ${recipients.length} tenant${recipients.length === 1 ? "" : "s"}`,
-    `${names.slice(0, 12).join(", ")}${names.length > 12 ? ` and ${names.length - 12} more` : ""}${plan.ai ? "" : " (standard wording, AI was unavailable)"}`,
-    noticeText(plan, recipients[0], today)
-  );
-  $("#noticePrompt").value = "";
-}
-
 function renderNoticeRecipients() {
   const sel = $("#noticeRecipient");
   const prev = sel.value;
-  const sorted = roomsSortedAdmin();
+  const sorted = sortedRooms();
   const groups = new Map();
 
   sorted.forEach((r) => {
@@ -2165,39 +2262,34 @@ function renderNoticeRecipients() {
   if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
 
-$("#noticeDraft").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
+const NOTICE_LABELS = {
+  English: { hello: "Hi", amount: "Amount due", due: "Due date", days: (n) => `Days overdue: ${n}`, date: "Date" },
+  Tagalog: { hello: "Kumusta", amount: "Halagang dapat bayaran", due: "Takdang petsa", days: (n) => `Araw na lampas: ${n}`, date: "Petsa" },
+};
+
+$("#noticeDraft").addEventListener("click", (e) => {
   const uid = $("#noticeRecipient").value;
-  const topic = $("#noticeTopic").value.trim();
+  const topic = sourceTopic($("#noticeTopic"));
   if (!uid) return toast("Select a tenant first.", "error");
   if (!topic) return toast("Enter a topic first.", "error");
   const tenant = state.users.find((u) => uidOf(u) === uid);
-  const original = btn.innerHTML;
-  btn.disabled = true;
-  btn.textContent = "Drafting…";
-  try {
-    const lang = $("#noticeLang").value;
+
+  withDrafting(e.currentTarget, async () => {
     const today = todayIso();
-    const plan = await interpretNotice({ prompt: topic, rooms: state.rooms.map((r) => r.name), today });
-    plan.language = lang;
-    plan.labels = lang === "Tagalog"
-      ? { hello: "Kumusta", amount: "Halagang dapat bayaran", due: "Takdang petsa", days: (n) => `Araw na lampas: ${n}`, date: "Petsa", overdueTitle: "Paalala sa bayad", upcomingTitle: "Malapit na ang bayad", customTitle: "Abiso", overdueIntro: "Ayon sa aming tala, lampas na sa takdang petsa ang iyong singil.", upcomingIntro: "Paalala lamang na malapit na ang takdang petsa ng iyong buwanang bayad.", customIntro: "Pakibasa po ang abiso mula sa pamunuan ng boarding house.", closing: "Salamat po!" }
-      : { hello: "Hi", amount: "Amount due", due: "Due date", days: (n) => `Days overdue: ${n}`, date: "Date", overdueTitle: "Payment reminder", upcomingTitle: "Payment due soon", customTitle: "Notice", overdueIntro: "Our records show that your bill is now past its due date.", upcomingIntro: "This is a friendly reminder that your monthly payment is coming up.", customIntro: "Please read this notice from the house management.", closing: "Thank you!" };
+    const plan = await interpretNotice({ prompt: topic, rooms: state.rooms.map((r) => r.name), today, language: $("#noticeLang").value });
+    plan.labels = NOTICE_LABELS[$("#noticeLang").value] ?? NOTICE_LABELS.English;
     const owed = state.bills.filter((b) => b.userId === uid && b.status !== "paid");
-    const amount = owed.reduce((n, b) => n + (Number(b.total) || 0), 0);
-    const due = owed.map((b) => b.dueDate).filter(Boolean).sort()[0] || "";
-    const overdue = owed.some((b) => b.dueDate && b.dueDate < today);
-    const row = { uid, name: tenant ? displayName(tenant) : "", amount, due, overdue };
-    const drafted = noticeText(plan, row, today);
-    $("#noticePrompt").value = drafted;
+    const row = {
+      uid,
+      name: tenant ? displayName(tenant) : "",
+      amount: owed.reduce((n, b) => n + (Number(b.total) || 0), 0),
+      due: owed.map((b) => b.dueDate).filter(Boolean).sort()[0] || "",
+      overdue: owed.some((b) => b.dueDate && b.dueDate < today),
+    };
+    applyDraftTitle($("#noticeTopic"), topic, plan.title);
+    $("#noticePrompt").value = noticeText(plan, row, today);
     toast("Draft ready. Review and edit it before sending.", "success");
-  } catch (err) {
-    console.error(err);
-    toast(explainAiError(err), "error");
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = original;
-  }
+  });
 });
 
 $("#noticeForm").addEventListener("submit", async (e) => {
@@ -2228,6 +2320,7 @@ $("#noticeForm").addEventListener("submit", async (e) => {
     box.className = "notice-result ok";
     box.innerHTML = `<strong>Sent to ${esc(displayName(tenant))}</strong>${esc(message.slice(0, 120))}${message.length > 120 ? "…" : ""}`;
     box.hidden = false;
+    draftSources.delete("noticeTopic");
     $("#noticeTopic").value = "";
     $("#noticePrompt").value = "";
     $("#noticeRecipient").value = "";
@@ -2254,8 +2347,6 @@ function renderNoticeLogs() {
 
 const actions = {
   "set-status": (b) => setStatus(b.dataset.id, b.dataset.status),
-  "occ-inc": (b) => changeOccupants(b.dataset.id, 1),
-  "occ-dec": (b) => changeOccupants(b.dataset.id, -1),
   "remove-room": (b) => removeRoom(b.dataset.id),
   "remove-tenant": (b) => removeTenant(b.dataset.id, b.dataset.key),
   "assign-reserve": () => addTenant(tenantRoomId, true),

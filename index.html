@@ -3,41 +3,86 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Welcome | Boarding House Utility & Rent Billing System</title>
+  <meta name="theme-color" content="#0f766e" />
+  <title>Log in | CASA MÍA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="user/home.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="index.css" />
 </head>
 <body>
-  <main class="welcome-wrap">
-    <section class="welcome-card">
-      <div class="welcome-logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 10.5 12 3l9 7.5" />
-          <path d="M5 9.5V21h14V9.5" />
-          <path d="M10 21v-6h4v6" />
-        </svg>
+  <main class="auth">
+    <aside class="showcase">
+      <img src="house.jpeg" alt="The CASA MÍA boarding house" width="1024" height="1024" id="houseImg" />
+      <a class="brand" href="index.html">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M10 21v-6h4v6" /></svg>
+        </span>
+        <span>CASA MÍA</span>
+      </a>
+      <div class="caption">
+        <p class="caption-kicker">Boarding house portal</p>
+        <p class="caption-title">My Home, CASA MÍA.</p>
+        <ul class="features">
+          <li>
+            <span class="feat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg></span>
+            <span><strong>Bills and payments</strong><small>View balances and payment history</small></span>
+          </li>
+          <li>
+            <span class="feat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z" /></svg></span>
+            <span><strong>Repair requests</strong><small>Submit and track maintenance</small></span>
+          </li>
+          <li>
+            <span class="feat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" /></svg></span>
+            <span><strong>Gate log</strong><small>Review your entry and exit times</small></span>
+          </li>
+        </ul>
       </div>
+    </aside>
 
-      <p class="greeting" id="greeting">Welcome</p>
-      <h1>Welcome to <span>Boarding House</span></h1>
-      <p class="welcome-sub">Check available rooms, send repair requests and view your bills, all in one place.</p>
+    <section class="panel">
+      <form class="card" id="loginForm" novalidate>
+        <header>
+          <p class="eyebrow">Tenant portal</p>
+          <h1>Welcome back</h1>
+          <p class="sub">Log in to continue to your account.</p>
+        </header>
 
-      <ul class="features" aria-label="What you can do">
-        <li>Rooms</li>
-        <li>Repairs</li>
-        <li>Bills</li>
-        <li>Gate time in/out</li>
-      </ul>
+        <div class="login-msg" id="msg" role="alert" hidden></div>
+        <div class="lock-box" id="lockBox" role="alert" hidden>
+          <div class="lock-timer" id="lockTimer">05:00</div>
+          <p>Please try again later</p>
+        </div>
 
-      <button class="continue-btn" id="continueBtn" type="button">
-        Continue
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-      </button>
+        <div class="field">
+          <label for="email">Email</label>
+          <div class="control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3.5 6.5 12 13l8.5-6.5" /></svg>
+            <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required autofocus />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="password">Password</label>
+            <button class="link-btn" id="forgotBtn" type="button">Forgot password?</button>
+          </div>
+          <div class="control">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4" /></svg>
+            <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+            <button class="pw-toggle" type="button" data-toggle="password" aria-controls="password" aria-pressed="false">Show</button>
+          </div>
+        </div>
+
+        <button class="submit" id="loginBtn" type="submit">
+          <span>Log in</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </button>
+
+        <p class="switch">Don't have an account? <a href="user/signup.html">Sign up</a></p>
+      </form>
     </section>
   </main>
-  <script src="index.js"></script>
+  <script type="module" src="index.js"></script>
 </body>
 </html>

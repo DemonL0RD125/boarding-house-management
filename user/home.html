@@ -135,7 +135,6 @@
       <main class="content" id="content" tabindex="-1">
 
         <section class="view active" id="available-room" aria-label="Available rooms">
-          <p class="view-lead">Browse every room and send a reservation request to your landlord. You will get a notification once it is confirmed or rejected.</p>
           <div class="room-grid" id="roomList"></div>
         </section>
 
@@ -181,10 +180,21 @@
       <div class="bill-foot">
         <span class="badge" id="billStatus"></span>
         <div class="bill-foot-actions">
-          <button class="btn" id="billProof" type="button" hidden>Send payment proof</button>
+          <button class="btn" id="billProof" type="button" hidden>Pay</button>
           <button class="btn primary" id="billOk" type="button">Close</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div class="bill-modal" id="roomModal" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle" hidden>
+    <div class="bill-card room-detail">
+      <div class="bill-head">
+        <h3 id="roomModalTitle">Room</h3>
+        <button class="bill-x" id="roomClose" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div id="roomGallery"></div>
+      <dl class="room-info" id="roomInfo"></dl>
     </div>
   </div>
 

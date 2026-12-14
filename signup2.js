@@ -1,4 +1,4 @@
-import { auth, db } from "../firebase-config.js";
+import { auth, db } from "./firebase-config.js";
 import { createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -61,7 +61,7 @@ $("signupForm").addEventListener("submit", async (e) => {
       createdAt: serverTimestamp()
     });
     sessionStorage.removeItem(KEY);
-    location.href = "home.html";
+    location.href = "user/home.html";
   } catch (err) {
     console.error(err);
     say(errors[err.code] || "Could not create your account. Try again.");
