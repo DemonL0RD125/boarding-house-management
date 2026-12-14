@@ -137,6 +137,15 @@ svg {
   box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.35), 0 8px 20px -6px rgba(0, 0, 0, 0.5);
 }
 
+.brand-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+
+.brand-sub {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
 .caption { display: none; }
 
 /* ---------- panel ---------- */
@@ -195,6 +204,10 @@ h1 {
 }
 
 .sub { margin-top: 4px; color: var(--text-soft); }
+
+.card > header { text-align: center; }
+.card > header h1 { margin-top: 0; }
+.card > header .sub { max-width: 32ch; margin-inline: auto; text-wrap: balance; }
 
 /* ---------- fields ---------- */
 
@@ -435,8 +448,6 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-
-/* ---------- admin: arrow drawn in CSS so it survives the JS swapping the button text ---------- */
 
 .submit::after {
   content: "";
