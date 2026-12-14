@@ -49,6 +49,15 @@ const css = `
 .cb-form input:focus{outline:none;border-color:var(--primary,#4f46e5)}
 .cb-send{border:none;border-radius:12px;padding:0 16px;background:var(--primary,#4f46e5);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .cb-send:disabled{opacity:.6;cursor:not-allowed}
+.cb-body{overscroll-behavior:contain}
+@media (max-width:640px){
+.cb-panel{inset:0;width:100%;height:100vh;height:100dvh;border-radius:0;box-shadow:none;z-index:1600}
+.cb-head{padding-top:calc(16px + env(safe-area-inset-top))}
+.cb-x{display:grid;place-items:center;width:44px;height:44px;font-size:28px}
+.cb-form{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.cb-form input{font-size:16px}
+body.cb-full .cb-fab{display:none}
+}
 `;
 
 const SUGGESTIONS = ["How much do I owe?", "When is my due date?", "How do I pay my bill?", "What is the status of my repair request?", "How do I reserve a room?", "What are the house rules?"];
@@ -281,15 +290,36 @@ function mount() {
     }
   }
 
-  fab.addEventListener("click", () => {
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) {
-      input.focus();
+  // Phones: the chat takes over the whole screen and the page behind is locked
+  // (home.js locks scroll while an element with data-scroll-lock is visible).
+  const phone = window.matchMedia("(max-width: 640px)");
+  const fit = () => {
+    const full = !panel.hidden && phone.matches;
+    const vv = window.visualViewport;
+    document.body.classList.toggle("cb-full", full);
+    panel.toggleAttribute("data-scroll-lock", full);
+    // follow the visible area so the on-screen keyboard never covers the input
+    panel.style.top = full && vv ? `${vv.offsetTop}px` : "";
+    panel.style.height = full && vv ? `${vv.height}px` : "";
+  };
+  const setOpen = (open) => {
+    panel.hidden = !open;
+    fit();
+    if (open) {
+      if (!phone.matches) input.focus();
       tenantData.at = 0;
       loadTenantData().catch(() => {});
+    } else {
+      fab.focus();
     }
-  });
-  panel.querySelector(".cb-x").addEventListener("click", () => { panel.hidden = true; });
+  };
+
+  phone.addEventListener("change", fit);
+  window.visualViewport?.addEventListener("resize", fit);
+  window.visualViewport?.addEventListener("scroll", fit);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) setOpen(false); });
+  fab.addEventListener("click", () => setOpen(panel.hidden));
+  panel.querySelector(".cb-x").addEventListener("click", () => setOpen(false));
   panel.querySelector("#cbForm").addEventListener("submit", (e) => {
     e.preventDefault();
     ask(input.value);

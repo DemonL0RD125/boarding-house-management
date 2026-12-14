@@ -278,13 +278,12 @@ h1 {
   transition: filter 0.2s var(--ease), transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
-.submit svg { transition: transform 0.2s var(--ease); }
 .submit:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 14px 28px -12px rgba(11, 95, 89, 0.8); }
-.submit:hover:not(:disabled) svg { transform: translateX(4px); }
 .submit:active:not(:disabled) { transform: translateY(1px); }
 .submit:disabled { cursor: not-allowed; opacity: 0.6; }
 
-.submit[aria-busy="true"] svg {
+.submit[aria-busy="true"]::after {
+  content: "";
   width: 18px;
   height: 18px;
   border: 2px solid rgba(255, 255, 255, 0.4);
@@ -293,7 +292,6 @@ h1 {
   animation: spin 0.7s linear infinite;
 }
 
-.submit[aria-busy="true"] path { display: none; }
 
 .pw-toggle:focus-visible,
 .link-btn:focus-visible,
@@ -423,6 +421,7 @@ h1 {
   }
 
   .card { padding: 40px; }
+  .card header { text-align: center; }
 }
 
 @keyframes enter {

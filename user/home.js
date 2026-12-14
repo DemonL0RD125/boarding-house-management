@@ -18,10 +18,7 @@ const $ = (id) => document.getElementById(id);
 const LOCK_SELECTOR = [
   '[aria-modal="true"]:not([hidden])',
   ".overlay.show",
-  "[data-scroll-lock]:not([hidden])",
-  // chat window: best-effort until chatbot.js adds data-scroll-lock
-  '[id*="chat" i].open', '[id*="chat" i].show', '[id*="chat" i].is-open',
-  '[class*="chat" i].open', '[class*="chat" i].show', '[class*="chat" i].is-open'
+  "[data-scroll-lock]:not([hidden])" // the chat window sets this on phones
 ].join(",");
 
 let scrollLocked = false;
