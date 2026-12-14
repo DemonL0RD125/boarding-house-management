@@ -139,6 +139,22 @@ svg {
 
 .caption { display: none; }
 
+.hero-title {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px 28px;
+  font-family: "Poppins", system-ui, sans-serif;
+  font-size: clamp(2rem, 9vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-shadow: 0 2px 16px rgba(6, 40, 38, 0.65);
+  pointer-events: none;
+}
+
 /* ---------- panel ---------- */
 
 .panel {
@@ -351,6 +367,7 @@ h1 {
   }
 
   .showcase { height: auto; }
+  .hero-title { display: none; }
   .brand { top: 40px; left: 40px; }
 
   .caption {
@@ -422,6 +439,27 @@ h1 {
 
   .card { padding: 40px; }
   .card header { text-align: center; }
+}
+
+@media (max-width: 899px) {
+  .card header { text-align: center; }
+  .card h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sub {
+    margin-top: 12px;
+    font-family: "Poppins", system-ui, sans-serif;
+    font-size: 2rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text);
+  }
 }
 
 @keyframes enter {
