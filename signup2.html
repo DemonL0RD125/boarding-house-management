@@ -10,7 +10,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="index.css" />
   <link rel="stylesheet" href="signup.css" />
-  <link rel="stylesheet" href="signup2.css" />
 </head>
 <body>
   <main class="auth">
@@ -22,6 +21,7 @@
         </span>
         <span>CASA MÍA</span>
       </a>
+      <p class="hero-title" aria-hidden="true">Set up your email</p>
       <div class="caption">
         <p class="caption-kicker">Create your account</p>
         <p class="caption-title">Set up your tenant account in two steps.</p>
@@ -46,8 +46,8 @@
       <form class="card" id="signupForm" novalidate>
         <div class="steps"><span class="step-dot on"></span><span class="step-dot on"></span><span class="step-text">Step 2 of 2: Account details</span></div>
         <header>
-          <h1>Set up your login</h1>
-          <p class="sub">Choose the email and password you'll use to sign in.</p>
+          <h1>Set up your email</h1>
+          <p class="sub">Enter the email and password you'll use to sign in.</p>
         </header>
 
         <div class="login-msg" id="msg" role="alert" hidden></div>
@@ -62,10 +62,10 @@
         <div class="field"><label for="password">Password</label>
           <div class="control">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4" /></svg>
-            <input id="password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a password" required />
+            <input id="password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a password" aria-describedby="pwHint" required />
             <button class="pw-toggle" type="button" data-toggle="password" aria-controls="password">Show</button>
           </div>
-          <small class="hint">At least 8 characters.</small>
+          <small class="hint" id="pwHint">At least 8 characters.</small>
         </div>
 
         <div class="field"><label for="confirm">Confirm password</label>

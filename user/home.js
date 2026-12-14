@@ -6,19 +6,13 @@ import {
 import { openPaymentProof } from "./payment-proof.js";
 import "./chatbot.js";
 
-const LOGIN = "index.html";
+const LOGIN = "../index.html";
 const $ = (id) => document.getElementById(id);
 
-/* ---------- Scroll lock ----------
-   Freezes the page behind any open sheet, drawer or chat window so only the
-   sheet itself scrolls. Uses position: fixed (the only approach iOS Safari
-   respects) and restores the exact scroll position afterwards. It watches the
-   DOM, so every modal is covered without wiring each open/close call.
-   Add data-scroll-lock to any other overlay that should lock the page. */
 const LOCK_SELECTOR = [
   '[aria-modal="true"]:not([hidden])',
   ".overlay.show",
-  "[data-scroll-lock]:not([hidden])" // the chat window sets this on phones
+  "[data-scroll-lock]:not([hidden])"
 ].join(",");
 
 let scrollLocked = false;
@@ -30,7 +24,7 @@ const setScrollLock = (on) => {
   const root = document.documentElement;
   if (on) {
     lockedY = window.scrollY;
-    const gap = window.innerWidth - root.clientWidth; // desktop scrollbar width
+    const gap = window.innerWidth - root.clientWidth;
     body.position = "fixed";
     body.top = `-${lockedY}px`;
     body.left = "0";
