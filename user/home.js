@@ -8,6 +8,56 @@ import "./chatbot.js";
 
 const LOGIN = "index.html";
 const $ = (id) => document.getElementById(id);
+
+/* ---------- Scroll lock ----------
+   Freezes the page behind any open sheet, drawer or chat window so only the
+   sheet itself scrolls. Uses position: fixed (the only approach iOS Safari
+   respects) and restores the exact scroll position afterwards. It watches the
+   DOM, so every modal is covered without wiring each open/close call.
+   Add data-scroll-lock to any other overlay that should lock the page. */
+const LOCK_SELECTOR = [
+  '[aria-modal="true"]:not([hidden])',
+  ".overlay.show",
+  "[data-scroll-lock]:not([hidden])",
+  // chat window: best-effort until chatbot.js adds data-scroll-lock
+  '[id*="chat" i].open', '[id*="chat" i].show', '[id*="chat" i].is-open',
+  '[class*="chat" i].open', '[class*="chat" i].show', '[class*="chat" i].is-open'
+].join(",");
+
+let scrollLocked = false;
+let lockedY = 0;
+
+const setScrollLock = (on) => {
+  if (on === scrollLocked) return;
+  const body = document.body.style;
+  const root = document.documentElement;
+  if (on) {
+    lockedY = window.scrollY;
+    const gap = window.innerWidth - root.clientWidth; // desktop scrollbar width
+    body.position = "fixed";
+    body.top = `-${lockedY}px`;
+    body.left = "0";
+    body.right = "0";
+    body.width = "100%";
+    if (gap > 0) body.paddingRight = `${gap}px`;
+  } else {
+    body.position = body.top = body.left = body.right = body.width = body.paddingRight = "";
+    window.scrollTo({ top: lockedY, behavior: "instant" });
+  }
+  root.classList.toggle("scroll-locked", on);
+  scrollLocked = on;
+};
+
+const syncScrollLock = () => setScrollLock(Boolean(document.querySelector(LOCK_SELECTOR)));
+
+new MutationObserver(syncScrollLock).observe(document.body, {
+  subtree: true,
+  childList: true,
+  attributes: true,
+  attributeFilter: ["hidden", "class", "open", "style", "aria-modal", "data-scroll-lock"]
+});
+window.addEventListener("pageshow", syncScrollLock);
+syncScrollLock();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (n) => "PHP " + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 });
 const when = (ts) => (ts && ts.toDate ? ts.toDate().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "");

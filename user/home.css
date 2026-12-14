@@ -1052,7 +1052,9 @@ svg {
   width: 100%;
   max-width: 460px;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-5);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -1237,16 +1239,32 @@ svg {
     width: 100%;
   }
 
+  /* Bills and rooms open as a bottom sheet on phones */
   .bill-modal {
     align-items: end;
+    justify-items: stretch;
     padding: 0;
   }
 
-  .bill-card {
+  .bill-card,
+  .bill-card.room-detail {
     max-width: none;
     max-height: 92vh;
+    max-height: 92dvh;
     padding: var(--space-5) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
     border-radius: var(--r-lg) var(--r-lg) 0 0;
+    animation: sheet-up var(--base) var(--ease);
+  }
+
+  /* grab handle */
+  .bill-card::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: calc(var(--space-2) * -1) auto var(--space-3);
+    border-radius: 999px;
+    background: var(--border);
   }
 
   .bill-foot {
@@ -1281,4 +1299,16 @@ svg {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- Scroll lock (set by home.js while any sheet, drawer or chat is open) ---------- */
+
+html.scroll-locked {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
 }
