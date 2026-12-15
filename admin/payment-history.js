@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, onSnapshot, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const LOGIN_PAGE = "login.html";
+const LOGIN_PAGE = "index.html";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -258,7 +258,6 @@ function renderProofs() {
   $("#proofList").innerHTML = pending.length
     ? pending.map(proofItem).join("")
     : emptyRow("Nothing to review", "New payment proofs from tenants will show up here.");
-  renderStats();
   refreshDetail();
 }
 
@@ -281,15 +280,6 @@ function renderPayments() {
            .join("")}</tbody>
        </table></div>`
     : emptyRow("No payments yet", "Payments will be recorded here when bills are paid.", ICON.card);
-  renderStats();
-}
-
-function renderStats() {
-  const total = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  $("#paymentStats").innerHTML =
-    statCard("Total collected", peso(total)) +
-    statCard("Payments", payments.length) +
-    statCard("Proofs to review", proofs.filter(isPending).length);
 }
 
 async function decideProof(id, decision) {
