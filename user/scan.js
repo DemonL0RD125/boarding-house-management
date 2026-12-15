@@ -14,8 +14,22 @@ const ICONS = {
   err: '<circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" />'
 };
 
+const STATUS = {
+  load: ["checking", "Checking"],
+  in: ["success", "Timed in"],
+  out: ["success", "Timed out"],
+  err: ["error", "Error"],
+  scanning: ["scanning", "Scanning"]
+};
+
 let stream = null;
 let timer = 0;
+
+const setStatus = (kind) => {
+  const [state, label] = STATUS[kind];
+  $("scanStatus").dataset.state = state;
+  $("scanStatusText").textContent = label;
+};
 
 const stopCamera = () => {
   clearTimeout(timer);
@@ -35,6 +49,8 @@ const show = (kind, title, text) => {
   $("title").textContent = title;
   $("text").textContent = text;
   $("actions").hidden = kind === "load";
+  $("retryBtn").hidden = kind !== "err";
+  setStatus(kind);
 };
 
 const clock = () => new Date().toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
@@ -123,6 +139,8 @@ const startScanner = async (user) => {
   $("title").textContent = "Scan the gate QR";
   $("text").textContent = "Point your camera at the QR code shown at the gate.";
   $("actions").hidden = false;
+  $("retryBtn").hidden = true;
+  setStatus("scanning");
 
   const video = $("video");
   video.srcObject = stream;

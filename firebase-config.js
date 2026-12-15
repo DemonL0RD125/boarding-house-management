@@ -13,13 +13,10 @@ const firebaseConfig = {
   measurementId: "G-64JMHQFR7P"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Analytics only works on http(s) pages, so check support first
-// (otherwise it throws an error when the page is opened as file://).
 let analytics = null;
 isSupported()
   .then((supported) => {

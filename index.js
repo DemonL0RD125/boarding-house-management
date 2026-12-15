@@ -8,7 +8,6 @@ import { createLockout } from "./lockout.js";
 const HOME = "user/home.html";
 const $ = (id) => document.getElementById(id);
 
-// Hide a missing photo so the teal fallback shows instead of broken-image chrome.
 const houseImg = $("houseImg");
 const hideImg = () => { houseImg.hidden = true; };
 houseImg.addEventListener("error", hideImg);
