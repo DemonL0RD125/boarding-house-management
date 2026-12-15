@@ -2104,7 +2104,6 @@ const adminPhoto = (email) => {
   const sender = state.users.find((u) => u.role === "admin" && email && u.email === email);
   return photoOf(sender) || photoOf(state.users.find((u) => u.id === adminUid)) || DEFAULT_AVATAR;
 };
-// Saved on each announcement/notice so tenants can show the sender photo without reading admin profiles.
 const sentByFields = () => {
   const photo = photoOf(state.users.find((u) => u.id === adminUid));
   return { sentBy: adminEmail, ...(photo && photo.length < 150000 ? { sentByPhoto: photo } : {}) };
@@ -2220,43 +2219,44 @@ function noticeText(plan, row, today) {
   return lines.join("\n").slice(0, 500);
 }
 
+const nameParts = (name, u) => {
+  const clean = (v) => String(v || "").trim();
+  let first = clean(u?.firstName);
+  let middle = clean(u?.middleName);
+  let last = clean(u?.lastName);
+  if (!first || !last) {
+    const words = clean(name).split(/\s+/).filter(Boolean);
+    if (words.length === 1) return { first: words[0], middle: "", last: "" };
+    last = words.pop();
+    middle = words.length > 1 ? words.pop() : "";
+    first = words.join(" ");
+  }
+  return { first, middle, last };
+};
+const lastFirstLabel = (p) => [p.last, p.middle, p.first].filter(Boolean).join(", ");
+const byText = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: "base" });
+
 function renderNoticeRecipients() {
   const sel = $("#noticeRecipient");
   const prev = sel.value;
-  const sorted = sortedRooms();
-  const groups = new Map();
+  const people = new Map();
 
-  sorted.forEach((r) => {
-    const tenants = tenantsOf(r).filter((t) => t.uid);
-    if (tenants.length) groups.set(r, tenants);
+  state.users.forEach((u) => {
+    if (u.role !== "admin") people.set(uidOf(u), { uid: uidOf(u), parts: nameParts(glName(u), u) });
   });
+  state.rooms.forEach((r) =>
+    tenantsOf(r).forEach((t) => {
+      if (t.uid && !people.has(t.uid)) people.set(t.uid, { uid: t.uid, parts: nameParts(t.name, null) });
+    })
+  );
 
-  const unassigned = state.users.filter((u) => {
-    if (u.role === "admin") return false;
-    return !sorted.some((r) => tenantsOf(r).some((t) => t.uid === uidOf(u)));
-  });
+  const list = [...people.values()].sort(
+    (a, b) => byText(a.parts.last, b.parts.last) || byText(a.parts.first, b.parts.first) || byText(a.parts.middle, b.parts.middle)
+  );
 
-  let html = `<option value="">Select a tenant…</option>`;
-
-  groups.forEach((tenants, room) => {
-    html += `<optgroup label="${esc(room.name)}">`;
-    tenants.forEach((t) => {
-      const u = state.users.find((x) => uidOf(x) === t.uid);
-      const label = u ? displayName(u) : t.name;
-      html += `<option value="${esc(t.uid)}">${esc(label)}</option>`;
-    });
-    html += `</optgroup>`;
-  });
-
-  if (unassigned.length) {
-    html += `<optgroup label="No room assigned">`;
-    unassigned.forEach((u) => {
-      html += `<option value="${esc(uidOf(u))}">${esc(displayName(u))}</option>`;
-    });
-    html += `</optgroup>`;
-  }
-
-  sel.innerHTML = html;
+  sel.innerHTML =
+    `<option value="">Select a tenant…</option>` +
+    list.map((p) => `<option value="${esc(p.uid)}">${esc(lastFirstLabel(p.parts))}</option>`).join("");
   if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
 

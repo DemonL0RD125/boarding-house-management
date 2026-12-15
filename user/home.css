@@ -123,8 +123,6 @@ svg {
   flex-direction: column;
 }
 
-/* ---------- Sidebar ---------- */
-
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -311,8 +309,6 @@ svg {
   color: var(--rose);
 }
 
-/* ---------- Topbar ---------- */
-
 .topbar {
   position: sticky;
   top: 0;
@@ -373,7 +369,8 @@ svg {
 }
 
 .page-heading h1 {
-  margin-top: 2px;
+  margin-top: 0;
+  color: var(--primary);
   font-size: 1.375rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -418,8 +415,6 @@ svg {
 .profile-img.is-icon {
   background: var(--primary-soft);
 }
-
-/* ---------- Content ---------- */
 
 .content {
   flex: 1;
@@ -480,8 +475,6 @@ svg {
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
-
-/* ---------- Forms ---------- */
 
 .form-grid {
   display: grid;
@@ -560,8 +553,6 @@ svg {
   color: var(--text-muted);
 }
 
-/* ---------- Buttons ---------- */
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -627,8 +618,6 @@ svg {
 .btn[hidden] {
   display: none;
 }
-
-/* ---------- Rooms ---------- */
 
 .room-grid {
   display: grid;
@@ -804,8 +793,6 @@ svg {
   margin-top: auto;
 }
 
-/* ---------- Lists (repairs, bills, announcements) ---------- */
-
 .list {
   display: flex;
   flex-direction: column;
@@ -927,8 +914,6 @@ svg {
   color: var(--text-soft);
 }
 
-/* ---------- Badges ---------- */
-
 .badge {
   display: inline-flex;
   align-items: center;
@@ -990,8 +975,6 @@ svg {
   vertical-align: middle;
 }
 
-/* ---------- Empty state ---------- */
-
 .empty-card {
   display: flex;
   flex-direction: column;
@@ -1028,8 +1011,6 @@ svg {
   font-size: 0.875rem;
   color: var(--text-soft);
 }
-
-/* ---------- Overlay + bill modal ---------- */
 
 .overlay {
   position: fixed;
@@ -1165,8 +1146,6 @@ svg {
   gap: var(--space-2);
 }
 
-/* ---------- Responsive ---------- */
-
 @media (max-width: 960px) {
   .sidebar {
     width: min(86vw, 300px);
@@ -1253,7 +1232,6 @@ svg {
     width: 100%;
   }
 
-  /* Bills and rooms open as a bottom sheet on phones */
   .bill-modal {
     align-items: end;
     justify-items: stretch;
@@ -1270,7 +1248,6 @@ svg {
     animation: sheet-up var(--base) var(--ease);
   }
 
-  /* grab handle */
   .bill-card::before {
     content: "";
     display: block;
@@ -1315,8 +1292,6 @@ svg {
   }
 }
 
-/* ---------- Scroll lock (set by home.js while any sheet, drawer or chat is open) ---------- */
-
 html.scroll-locked {
   overflow: hidden;
   overscroll-behavior: none;
@@ -1327,14 +1302,11 @@ html.scroll-locked {
   to { transform: none; }
 }
 
-/* ---------- Printable bill ---------- */
-
 .print-sheet {
   display: none;
 }
 
 @media print {
-  /* zero page margin also removes the browser's date, title and URL header/footer */
   @page {
     margin: 0;
   }
