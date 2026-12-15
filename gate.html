@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gate QR</title>
+  <meta name="theme-color" content="#0f766e" />
+  <title>CASA MÍA · Gate Time In / Out</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -12,36 +13,47 @@
 </head>
 <body>
   <main class="gate-wrap">
-    <section class="gate-card">
-      <div class="brand gate-brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg>
-        </div>
-        <div class="brand-text"><span class="brand-title">CASA MÍA</span><span class="brand-sub">Gate Time In / Out</span></div>
-      </div>
+    <section class="gate-card" aria-labelledby="gateTitle">
 
-      <h1>Scan to time in or out</h1>
-      <p class="gate-sub">Press Generate QR, then scan the code. Each code expires after 30 seconds.</p>
+      <header class="brand gate-brand">
+        <img class="brand-logo" src="casamia.jpg" alt="" width="52" height="52" />
+        <div class="brand-text">
+          <span class="brand-title">CASA MÍA</span>
+          <span class="brand-sub">Gate Time In / Out</span>
+        </div>
+        <span class="gate-status" id="gateStatus" data-state="idle" role="status">
+          <i aria-hidden="true"></i><span id="gateStatusText">Ready</span>
+        </span>
+      </header>
+
+      <div class="gate-intro">
+        <h1 id="gateTitle">Scan to time in or out</h1>
+        <p class="gate-sub">Press <strong>Generate QR</strong>, then scan the code. Each code expires after 30 seconds.</p>
+      </div>
 
       <div class="qr-box" id="qrBox">
         <img id="qrImg" alt="Gate QR code" hidden />
-        <p class="qr-msg" id="qrMsg">Press Generate QR to create a code.</p>
+        <div class="qr-empty" id="qrEmpty">
+          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" /></svg>
+          <p class="qr-msg" id="qrMsg" role="status" aria-live="polite">Checking your account…</p>
+        </div>
       </div>
 
-      <div class="timer">
-        <div class="timer-bar"><span id="timerFill"></span></div>
-        <span id="timerText">No active code</span>
+      <div class="timer" id="timer">
+        <div class="timer-bar" aria-hidden="true"><span id="timerFill"></span></div>
+        <span id="timerText" aria-live="off">No active code</span>
       </div>
 
-      <button class="btn primary gate-btn" id="genBtn" type="button" disabled>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8" /><path d="M21 3v5h-5" /><path d="M3 21v-5h5" /></svg>
-        <span id="genLabel">Generate QR</span>
-      </button>
-
-      <a class="btn" href="admin/admin.html#gate-log">Back to dashboard</a>
+      <div class="gate-actions">
+        <button class="btn primary gate-btn" id="genBtn" type="button" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8" /><path d="M21 3v5h-5" /><path d="M3 21v-5h5" /></svg>
+          <span id="genLabel">Generate QR</span>
+        </button>
+        <a class="btn gate-btn" href="admin/admin.html#gate-log">Back to dashboard</a>
+      </div>
     </section>
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-  <script type="module" src="gate.js?v=5"></script>
+  <script type="module" src="gate.js?v=6"></script>
 </body>
 </html>

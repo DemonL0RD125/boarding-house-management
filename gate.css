@@ -1,45 +1,117 @@
+/* Gate page — builds on user/home.css tokens (colors, spacing, radius, buttons) */
+
 body {
-  background: var(--surface-soft);
+  background:
+    radial-gradient(60rem 28rem at 50% -8rem, var(--primary-soft), transparent 70%),
+    var(--bg);
 }
 
 .gate-wrap {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--space-5) var(--space-4);
 }
 
 .gate-card {
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 32px 28px;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) var(--space-6);
   text-align: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: 20px;
   box-shadow: var(--shadow-md);
 }
 
+/* ---------- Brand header ---------- */
+
 .gate-brand {
   align-self: stretch;
-  padding: 0 0 20px;
-  margin-bottom: 4px;
+  min-height: 0;
+  padding: 0 0 var(--space-4);
+  margin: 0;
+  border-bottom: 1px solid var(--border);
   text-align: left;
 }
 
+.gate-brand .brand-logo {
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+}
+
+.gate-brand .brand-text {
+  min-width: 0;
+}
+
+/* ---------- Status pill ---------- */
+
+.gate-status {
+  --tone: var(--text-muted);
+  --tone-bg: var(--surface-2);
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--tone-bg);
+  color: var(--tone);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.gate-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gate-status[data-state="ready"] { --tone: var(--primary-hover); --tone-bg: var(--primary-soft); }
+.gate-status[data-state="live"] { --tone: var(--green); --tone-bg: var(--green-soft); }
+.gate-status[data-state="live"] i { animation: gate-pulse 1.4s ease-in-out infinite; }
+.gate-status[data-state="expired"] { --tone: var(--amber); --tone-bg: var(--amber-soft); }
+.gate-status[data-state="error"] { --tone: var(--rose); --tone-bg: var(--rose-soft); }
+
+@keyframes gate-pulse {
+  50% { opacity: 0.3; }
+}
+
+/* ---------- Intro ---------- */
+
+.gate-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .gate-card h1 {
-  font-size: 26px;
+  font-size: 1.5rem;
   font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .gate-sub {
-  font-size: 14.5px;
+  max-width: 34ch;
+  margin: 0 auto;
+  font-size: 0.9375rem;
   color: var(--text-soft);
 }
+
+.gate-sub strong {
+  color: var(--text);
+}
+
+/* ---------- QR ---------- */
 
 .qr-box {
   width: 300px;
@@ -47,10 +119,17 @@ body {
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: var(--space-3);
   background: #fff;
-  border: 2px solid var(--border-strong);
+  border: 2px dashed var(--border-strong);
   border-radius: 20px;
+  transition: border-color var(--base) var(--ease), box-shadow var(--base) var(--ease);
+}
+
+.qr-box:has(img:not([hidden])) {
+  border-style: solid;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-ring);
 }
 
 .qr-box img {
@@ -59,50 +138,96 @@ body {
   image-rendering: pixelated;
 }
 
-.qr-box img[hidden] {
+.qr-box img[hidden],
+.qr-empty[hidden] {
   display: none;
 }
 
+.qr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  color: var(--text-muted);
+}
+
 .qr-msg {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.45;
   color: var(--text-soft);
+  overflow-wrap: anywhere;
 }
 
 .qr-msg.error {
-  color: #b91c1c;
+  color: var(--rose);
 }
 
+.qr-box:has(.qr-msg.error) {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+}
+
+.qr-box:has(.qr-msg.error) .qr-empty {
+  color: var(--rose);
+}
+
+/* ---------- Timer ---------- */
+
 .timer {
+  --bar: var(--primary);
   width: 300px;
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--space-2);
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
+
+.timer[data-level="warn"] { --bar: var(--amber); }
+.timer[data-level="low"] { --bar: var(--rose); }
 
 .timer-bar {
   height: 6px;
   border-radius: 999px;
   overflow: hidden;
-  background: var(--border-strong);
+  background: var(--border);
 }
 
 .timer-bar span {
   display: block;
   height: 100%;
   width: 0;
-  background: var(--primary);
-  transition: width 0.25s linear;
+  border-radius: inherit;
+  background: var(--bar);
+  transition: width 0.25s linear, background var(--base) var(--ease);
+}
+
+/* ---------- Actions ---------- */
+
+.gate-actions {
+  width: 300px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .gate-btn {
-  width: 300px;
-  max-width: 100%;
-  gap: 8px;
-  padding: 13px 18px;
-  font-size: 14.5px;
+  width: 100%;
+}
+
+@media (max-width: 400px) {
+  .gate-card {
+    padding: var(--space-4) var(--space-4) var(--space-5);
+  }
+
+  .gate-status span {
+    display: none;
+  }
 }
