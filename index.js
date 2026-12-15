@@ -1,6 +1,6 @@
 import { auth, db } from "./firebase-config.js";
 import {
-  onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut
+  onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { createLockout } from "./lockout.js";
@@ -90,13 +90,7 @@ $("loginForm").addEventListener("submit", async (e) => {
   }
 });
 
-$("forgotBtn").addEventListener("click", async () => {
+$("forgotBtn").addEventListener("click", () => {
   const email = $("email").value.trim();
-  if (!email) return say("Enter your email above, then click Forgot password.");
-  try {
-    await sendPasswordResetEmail(auth, email);
-    say("If an account exists for that email, a reset link is on its way.", true);
-  } catch (err) {
-    say(errors[err.code] || "Could not send the reset email. Try again.");
-  }
+  location.href = email ? `forgot.html?email=${encodeURIComponent(email)}` : "forgot.html";
 });

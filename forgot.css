@@ -1,0 +1,15 @@
+@import url("index.css");
+
+.hint {
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+
+.submit:disabled { filter: none; }
+
+@media (max-width: 899px) {
+  .card { gap: 16px; }
+  .sub { margin-top: 12px; font-size: 1.75rem; }
+}
