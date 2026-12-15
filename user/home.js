@@ -5,6 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { openPaymentProof } from "./payment-proof.js";
 import "./chatbot.js";
+import { LOGO } from "./logo.js";
 
 const LOGIN = "../index.html";
 const $ = (id) => document.getElementById(id);
@@ -71,6 +72,7 @@ const fmtTime = (hhmm) => {
   }
 };
 
+$("brandLogo").src = LOGO;
 const navButtons = document.querySelectorAll(".nav-btn[data-target]");
 const views = document.querySelectorAll(".view");
 const pageTitle = $("pageTitle");
@@ -152,7 +154,7 @@ const roomLabel = (r) => {
 };
 const livesIn = (r) => tenantsOf(r).some((t) => t.uid === auth.currentUser?.uid);
 
-const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [], proofs: [], announcements: [] };
+const state = { me: null, rooms: [], reservations: [], bills: [], notifs: [], proofs: [], announcements: [], admins: [] };
 const myName = () => state.me?.fullName || auth.currentUser?.displayName || auth.currentUser?.email || "Tenant";
 
 const photosOf = (r) => (Array.isArray(r.photos) ? r.photos.filter((p) => typeof p === "string" && p.startsWith("data:image/")) : []);
@@ -336,6 +338,7 @@ $("repairForm").addEventListener("submit", async (e) => {
 });
 
 const peso = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const num = (v) => {
   const n = Number(String(v ?? "").replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) ? n : 0;
@@ -419,6 +422,7 @@ const renderBills = () => {
       }).join("")
     : empty("No bills yet", "Your rent, water and electricity bills will show up here.");
   updateBadge();
+  syncProofBtn();
 };
 
 const updateBadge = () => {
@@ -432,6 +436,7 @@ let openBillId = null;
 const syncProofBtn = () => {
   const btn = $("billProof");
   const b = state.bills.find((x) => x.id === openBillId);
+  $("billPrint").hidden = !b || b.status !== "paid" || $("billModal").hidden;
   if (!b || b.status === "paid" || $("billModal").hidden) {
     btn.hidden = true;
     return;
@@ -453,6 +458,49 @@ $("billProof").addEventListener("click", () => {
   if (!b) return;
   openPaymentProof({ id: b.id, total: detailsOf(b).total, userName: myName() });
 });
+
+const printReceipt = async () => {
+  const b = state.bills.find((x) => x.id === openBillId);
+  if (!b || b.status !== "paid") return;
+  const { items, total } = detailsOf(b);
+  const uid = auth.currentUser?.uid;
+  const rooms = state.rooms.filter((r) => tenantsOf(r).some((t) => t.uid === uid)).map((r) => r.name).join(", ");
+  const proof = state.proofs
+    .filter((p) => p.billId === b.id && ["approved", "paid", "confirmed"].includes(String(p.status).toLowerCase()))
+    .sort(newest)[0];
+  const ref = proof && (proof.reference || proof.referenceNo || proof.refNo || proof.referenceNumber);
+  const paidTs = b.paidAt || proof?.reviewedAt || proof?.handledAt || proof?.approvedAt || proof?.updatedAt || proof?.createdAt;
+  const paidOn = paidTs?.toDate ? when(paidTs) : "";
+  const method = proof?.method ? cap(String(proof.method)) : "";
+  const amountPaid = proof && num(proof.amount) > 0 ? num(proof.amount) : total;
+  const printed = new Date().toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
+  const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : "");
+  const receiptNo = `RC-${String(b.id).slice(0, 8).toUpperCase()}`;
+  $("printSheet").innerHTML = `
+    <header class="ps-head">
+      <img class="ps-logo" src="${LOGO}" alt="CASA MÍA logo" onerror="this.hidden = true" />
+      <div class="ps-brand"><h1>CASA MÍA</h1><p>Utility &amp; Rent Billing</p></div>
+      <div class="ps-doc"><strong>Official receipt</strong><span>${esc(receiptNo)}</span></div>
+    </header>
+    <p class="ps-status">PAID</p>
+    <dl class="ps-meta">
+      ${row("Tenant", myName())}
+      ${row("Room", rooms)}
+      ${row("Bill due date", dueText(b.dueDate))}
+      ${row("Paid on", paidOn)}
+      ${row("Method", method)}
+      ${row("Reference no.", ref)}
+    </dl>
+    <table>
+      <thead><tr><th>Description</th><th>Amount</th></tr></thead>
+      <tbody>${items.map((i) => `<tr><td>${esc(i.label)}</td><td>${peso(i.amount)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Amount paid</td><td>${peso(amountPaid)}</td></tr></tfoot>
+    </table>
+    <p class="ps-note">Thank you for your payment. Keep this receipt for your records.</p>
+    <p class="ps-foot">Printed ${esc(printed)}</p>`;
+  await $("printSheet").querySelector(".ps-logo").decode().catch(() => {}); // print only after the logo is ready
+  window.print();
+};
 
 const openBill = (id) => {
   const b = state.bills.find((x) => x.id === id);
@@ -500,6 +548,7 @@ $("billModal").addEventListener("click", (e) => {
 });
 $("billClose").addEventListener("click", closeBill);
 $("billOk").addEventListener("click", closeBill);
+$("billPrint").addEventListener("click", printReceipt);
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeBill());
 
 let annSeen = 0;
@@ -509,6 +558,13 @@ const annTime = (a) => (a.createdAt?.seconds || 0) * 1000 || Date.now();
 
 const freshNotices = new Set();
 const noticesOf = () => state.notifs.filter((n) => n.type === "notice");
+
+const photoOf = (u) => (typeof u?.photo === "string" && u.photo.startsWith("data:image/") ? u.photo : "");
+const adminPhoto = (item) => {
+  const sender = state.admins.find((u) => item.sentBy && u.email === item.sentBy);
+  return photoOf(sender) || photoOf({ photo: item.sentByPhoto }) || state.admins.map(photoOf).find(Boolean) || defaultAvatar;
+};
+const adminAvatar = (item) => `<img class="ann-avatar" src="${esc(adminPhoto(item))}" alt="Admin" />`;
 
 const renderAnnouncements = () => {
   const notices = noticesOf();
@@ -531,7 +587,7 @@ const renderAnnouncements = () => {
         }
         if (a.place && a.place.trim()) details.push(`Place: ${esc(a.place)}`);
         const detailsHtml = details.length ? `<div class="ann-details">${details.join("<br>")}</div>` : "";
-        return `<div class="item${isNew ? " unread" : ""}"><div>
+        return `<div class="item ann-item${isNew ? " unread" : ""}">${adminAvatar(a)}<div class="ann-main">
           <div class="item-title">${esc(a.title)}${a.kind === "private" ? ' <span class="new-tag">Private</span>' : ""}${isNew ? ' <span class="new-tag">New</span>' : ""}</div>
           ${detailsHtml}
           <div class="item-sub ann-body">${esc(a.message)}</div>
@@ -619,6 +675,10 @@ onAuthStateChanged(auth, (user) => {
     state.proofs = items;
     syncProofBtn();
   });
+  onSnapshot(query(collection(db, "users"), where("role", "==", "admin")), (snap) => {
+    state.admins = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderAnnouncements();
+  }, (err) => console.error("admin profile", err));
   onSnapshot(collection(db, "announcements"), (snap) => {
     state.announcements = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderAnnouncements();

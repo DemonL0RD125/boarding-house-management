@@ -5,6 +5,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebas
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
 import { buildKnowledge } from "./chatbot-knowledge.js";
+import { buildTenantText, isoDay } from "./chatbot-data.js";
 
 const MODEL = "gemini-3.5-flash-lite";
 const APP_CHECK_SITE_KEY = "";
@@ -12,6 +13,7 @@ const AI_APP_NAME = "user-ai";
 const MAX_INPUT = 400;
 const COOLDOWN_MS = 2000;
 const MAX_TURNS = 20;
+const MAX_HISTORY = 6;
 const DATA_TTL_MS = 30000;
 
 const INSTRUCTION = `You are the helper chatbot of a boarding house billing app. You talk to tenants.
@@ -19,7 +21,7 @@ Your name is Leyleyy. If someone asks your name or who you are, say you are Leyl
 Use the KNOWLEDGE section for how the app works. Each tenant message comes with a TENANT DATA block that holds that one tenant's own room, bills, payments, repair requests, notices and the latest announcements. Use it to answer questions about their own account.
 Keep answers short, friendly and clear, in plain text with no markdown. When you give several items, bills or rules, put each on its own line and number them 1, 2, 3. Never use dashes, bullets or asterisks.
 Reply in the language the tenant writes in (English or Tagalog).
-Quote amounts, dates, statuses and room names exactly as they appear in TENANT DATA. Do not add up, estimate or invent any amount or date. If a figure is not in TENANT DATA, say you cannot see it and tell them where to find it in the app or to ask the admin.
+Quote amounts, dates, statuses and room names exactly as they appear in TENANT DATA. Do not add up, estimate or invent any amount or date. If a figure is not in TENANT DATA, say you cannot see it and tell them where to find it in the app or to ask the admin. If a line in TENANT DATA says it could not be loaded, tell the tenant you cannot see that part right now and to try again later or check the app. Never guess it. Always use the TENANT DATA in the latest message, never figures from your earlier replies.
 When the tenant owes money, say which bill, the amount, the due date and whether it is overdue, then tell them the next step: open the bill, tap Send payment proof and fill in the details. When a tenant asks how to pay, start directly with the Send payment proof steps, one per line, and do not open with a line about sending money to the admin.
 If the answer is not in the knowledge or the data, say you are not sure and suggest asking the admin. Never invent rules, prices, payment accounts or contact details.
 When a tenant breaks or asks about breaking a house rule, follow the section WHEN A RULE IS BROKEN. Be calm and non-judgmental, name the rule, give the fix and the next step. Never invent fines, penalties or deadlines. For situations like a visitor or delivery at the gate, a lockout, a late arrival or an emergency, follow COMMON SCENARIOS. You cannot open the gate or contact anyone, so tell the tenant to reach the admin directly. In a real emergency, keep the answer to two short lines and tell them to alert people nearby and the admin in person. If a situation is not covered by the rules, do not say yes or no on your own; say you are not sure and tell them to ask the admin.
@@ -42,6 +44,9 @@ const css = `
 .cb-msg{max-width:86%;padding:10px 13px;border-radius:14px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
 .cb-msg.bot{align-self:flex-start;background:#fff;border:1px solid #e2e8f0}
 .cb-msg.me{align-self:flex-end;background:var(--primary,#4f46e5);color:#fff}
+.cb-note{padding:8px 16px;font-size:11.5px;line-height:1.4;color:#475569;background:#f1f5f9;border-bottom:1px solid #e2e8f0}
+.cb-status{padding:6px 16px;font-size:12px;color:#b45309;background:#fffbeb;border-top:1px solid #fde68a}
+.cb-status:empty{display:none}
 .cb-chips{display:flex;flex-wrap:wrap;gap:6px}
 .cb-chip{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
 .cb-form{display:flex;gap:8px;padding:12px;border-top:1px solid #e2e8f0;background:#fff}
@@ -62,37 +67,16 @@ body.cb-full .cb-fab{display:none}
 
 const SUGGESTIONS = ["How much do I owe?", "When is my due date?", "How do I pay my bill?", "What is the status of my repair request?", "How do I reserve a room?", "What are the house rules?"];
 
-const pesoText = (n) => "₱" + (Number(n) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const safe = (v, n = 120) => String(v ?? "").replace(/[<>\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const dayText = (iso) => {
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(iso || "")) ? new Date(`${iso}T00:00:00`) : null;
-  return d ? d.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "no date";
-};
-const toDate = (ts) => (ts && typeof ts.toDate === "function" ? ts.toDate() : null);
-const stamp = (ts) => {
-  const d = toDate(ts);
-  return d ? d.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "";
-};
-const newest = (rows, key = "createdAt") => [...rows].sort((a, b) => (toDate(b[key])?.getTime() || 0) - (toDate(a[key])?.getTime() || 0));
-
 let userPromise = null;
 let tenantData = { text: "", at: 0, name: "" };
 
 function currentUser() {
-  if (!userPromise) {
-    userPromise = new Promise((resolve) => {
-      let stop = null;
-      let done = false;
-      stop = onAuthStateChanged(auth, (u) => {
-        if (done) return;
-        done = true;
-        if (stop) stop();
-        resolve(u || null);
-      });
-      if (done && stop) stop();
+  userPromise ??= new Promise((resolve) => {
+    const stop = onAuthStateChanged(auth, (user) => {
+      stop();
+      resolve(user);
     });
-  }
+  });
   return userPromise;
 }
 
@@ -101,104 +85,59 @@ async function rowsOf(name, uid) {
   return snap.docs.map((d) => ({ ...d.data(), id: d.id }));
 }
 
+const allOf = async (name) => (await getDocs(collection(db, name))).docs.map((d) => ({ ...d.data(), id: d.id }));
+const orNull = (promise) => promise.catch(() => null);
+
+function fetchTenantRecords(uid) {
+  return Promise.all(
+    [
+      getDoc(doc(db, "users", uid)),
+      rowsOf("bills", uid),
+      rowsOf("payments", uid),
+      rowsOf("paymentProofs", uid),
+      rowsOf("repairRequests", uid),
+      rowsOf("reservations", uid),
+      rowsOf("notifications", uid),
+      allOf("rooms"),
+      allOf("announcements"),
+    ].map(orNull)
+  );
+}
+
 async function loadTenantData() {
   if (tenantData.text && Date.now() - tenantData.at < DATA_TTL_MS) return tenantData;
   const user = await currentUser();
   if (!user) return tenantData;
 
-  const grab = (p) => p.then((v) => v, () => null);
-  const [me, bills, payments, proofs, repairs, reservations, notices, rooms, announcements] = await Promise.all([
-    grab(getDoc(doc(db, "users", user.uid))),
-    grab(rowsOf("bills", user.uid)),
-    grab(rowsOf("payments", user.uid)),
-    grab(rowsOf("paymentProofs", user.uid)),
-    grab(rowsOf("repairRequests", user.uid)),
-    grab(rowsOf("reservations", user.uid)),
-    grab(rowsOf("notifications", user.uid)),
-    grab(getDocs(collection(db, "rooms")).then((s) => s.docs.map((d) => ({ ...d.data(), id: d.id })))),
-    grab(getDocs(collection(db, "announcements")).then((s) => s.docs.map((d) => ({ ...d.data(), id: d.id })))),
-  ]);
-
-  const profile = me && me.exists() ? me.data() : {};
-  const name = safe(profile.fullName || profile.name || [profile.firstName, profile.lastName].filter(Boolean).join(" ") || user.displayName || "", 60);
-  const today = isoDay(new Date());
-  const lines = [`Today: ${dayText(today)}`, `Tenant name: ${name || "unknown"}`];
-
-  const mine = (rooms || []).filter((r) => (r.tenants || []).some((t) => t.uid === user.uid));
-  lines.push(
-    mine.length
-      ? "Room: " + mine.map((r) => `${safe(r.name, 40)}${Number(r.rent) > 0 ? `, monthly rent ${pesoText(r.rent)}` : ""}`).join("; ")
-      : "Room: no room is assigned to this tenant yet"
-  );
-
-  const pendingRes = newest(reservations || []).filter((r) => r.status === "pending" || r.status === "confirmed").slice(0, 3);
-  if (pendingRes.length) lines.push("Reservations: " + pendingRes.map((r) => `${safe(r.roomName, 40)} (${safe(r.status, 20)})`).join("; "));
-
-  if (bills) {
-    const list = newest(bills);
-    const unpaid = list.filter((b) => b.status !== "paid");
-    const overdue = unpaid.filter((b) => b.dueDate && b.dueDate < today);
-    lines.push(`Bills: ${list.length} total, ${unpaid.length} unpaid, ${overdue.length} overdue`);
-    if (unpaid.length) lines.push(`Total still unpaid: ${pesoText(unpaid.reduce((n, b) => n + (Number(b.total) || 0), 0))}`);
-    list.slice(0, 6).forEach((b) => {
-      const parts = [["Rent", b.rent], ["Water", b.water], ["Electricity", b.electricity], ["Other", b.other]]
-        .filter(([, v]) => Number(v) > 0)
-        .map(([k2, v]) => `${k2} ${pesoText(v)}`)
-        .join(", ");
-      const late = b.status !== "paid" && b.dueDate && b.dueDate < today;
-      const days = late ? Math.round((new Date(`${today}T00:00:00`) - new Date(`${b.dueDate}T00:00:00`)) / 86400000) : 0;
-      const proof = (proofs || []).filter((p) => p.billId === b.id).map((p) => safe(p.status, 20));
-      lines.push(
-        `- Bill ${b.status === "paid" ? "PAID" : "UNPAID"}: total ${pesoText(b.total)}, due ${dayText(b.dueDate)}${late ? `, OVERDUE by ${days} day${days === 1 ? "" : "s"}` : ""}${parts ? `, items: ${parts}` : ""}${proof.length ? `, payment proof: ${proof.join("/")}` : ""}`
-      );
-    });
-  } else {
-    lines.push("Bills: could not be loaded");
-  }
-
-  if (payments && payments.length) {
-    lines.push("Payments received (latest): " + newest(payments, "paidAt").slice(0, 4).map((p) => `${pesoText(p.amount)} on ${stamp(p.paidAt || p.createdAt)}${p.method ? ` via ${safe(p.method, 20)}` : ""}`).join("; "));
-  }
-
-  if (repairs && repairs.length) {
-    lines.push("Repair requests (latest):");
-    newest(repairs).slice(0, 4).forEach((r) => lines.push(`- "${safe(r.title, 80)}" status ${safe(r.status, 20)}, sent ${stamp(r.createdAt)}`));
-  }
-
-  if (notices && notices.length) {
-    lines.push("Recent notifications:");
-    newest(notices).slice(0, 4).forEach((n) => lines.push(`- ${stamp(n.createdAt)} ${safe(n.title, 60)}: ${safe(n.message, 220)}`));
-  }
-
-  if (announcements && announcements.length) {
-    lines.push("Latest announcements:");
-    newest(announcements).slice(0, 3).forEach((a) => lines.push(`- ${safe(a.title, 60)}: ${safe(a.message, 220)}`));
-  }
-
-  tenantData = { text: lines.join("\n"), at: Date.now(), name };
+  const records = await fetchTenantRecords(user.uid);
+  const failed = records.some((r) => r === null);
+  const { text, name } = buildTenantText({ user, records, today: isoDay(new Date()) });
+  tenantData = { text, at: failed ? 0 : Date.now(), name };
   return tenantData;
 }
 
-let chat = null;
+let model = null;
+let history = [];
 let busy = false;
 let lastSent = 0;
 let turns = 0;
 
-function getChat() {
-  if (chat) return chat;
+const turnOf = (role, text) => ({ role, parts: [{ text }] });
+
+function getModel() {
+  if (model) return model;
   const aiApp = initializeApp(app.options, AI_APP_NAME);
   if (APP_CHECK_SITE_KEY) {
     if (["localhost", "127.0.0.1"].includes(location.hostname)) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     initializeAppCheck(aiApp, { provider: new ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
   }
   const ai = getAI(aiApp, { backend: new GoogleAIBackend() });
-  const model = getGenerativeModel(ai, {
+  model = getGenerativeModel(ai, {
     model: MODEL,
     systemInstruction: INSTRUCTION,
     generationConfig: { temperature: 0.3, maxOutputTokens: 500 },
   });
-  chat = model.startChat();
-  return chat;
+  return model;
 }
 
 function explain(err) {
@@ -208,6 +147,9 @@ function explain(err) {
   if (/403|permission|not enabled|has not been used|api.*disabled/i.test(msg)) return "The assistant isn't available yet. Please ask the admin.";
   return "Sorry, I couldn't answer that. Please try again.";
 }
+
+const greeting = (firstName) =>
+  `Hi${firstName ? ` ${firstName}` : ""}! I'm Leyleyy. I can answer questions about your bills, payments, room and repair requests, and explain how the app works.`;
 
 function mount() {
   const style = document.createElement("style");
@@ -223,15 +165,26 @@ function mount() {
   const panel = document.createElement("div");
   panel.className = "cb-panel";
   panel.hidden = true;
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Leyleyy chatbot");
   panel.innerHTML = `
     <div class="cb-head"><div><strong>Leyleyy Chatbot</strong><span>Ask about your bills, room, repairs and rules</span></div><button class="cb-x" type="button" aria-label="Close">×</button></div>
-    <div class="cb-body" id="cbBody"></div>
-    <form class="cb-form" id="cbForm"><input id="cbInput" maxlength="${MAX_INPUT}" placeholder="Type your question" autocomplete="off" /><button class="cb-send" type="submit">Send</button></form>`;
+    <div class="cb-note">To answer, your account info (bills, room, repairs) is sent to Google's AI. Please don't type passwords or other private details.</div>
+    <div class="cb-body" id="cbBody" role="log" aria-live="polite" aria-relevant="additions text"></div>
+    <div class="cb-status" id="cbStatus" role="status"></div>
+    <form class="cb-form" id="cbForm"><input id="cbInput" maxlength="${MAX_INPUT}" aria-label="Your question" placeholder="Type your question" autocomplete="off" /><button class="cb-send" type="submit">Send</button></form>`;
 
   document.body.append(fab, panel);
   const body = panel.querySelector("#cbBody");
   const input = panel.querySelector("#cbInput");
   const send = panel.querySelector(".cb-send");
+  const status = panel.querySelector("#cbStatus");
+  let statusTimer = 0;
+  const notify = (msg) => {
+    status.textContent = msg;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { status.textContent = ""; }, 3000);
+  };
 
   const add = (text, who) => {
     const el = document.createElement("div");
@@ -242,9 +195,9 @@ function mount() {
     return el;
   };
 
-  const hello = add("Hi! I'm Leyleyy. I can answer questions about your bills, payments, room and repair requests, and explain how the app works.", "bot");
+  const hello = add(greeting(), "bot");
   loadTenantData().then((d) => {
-    if (d.name && hello.isConnected && body.querySelectorAll(".cb-msg").length === 1) hello.textContent = `Hi ${d.name.split(" ")[0]}! I'm Leyleyy. I can answer questions about your bills, payments, room and repair requests, and explain how the app works.`;
+    if (d.name && hello.isConnected && body.querySelectorAll(".cb-msg").length === 1) hello.textContent = greeting(d.name.split(" ")[0]);
   });
   const chips = document.createElement("div");
   chips.className = "cb-chips";
@@ -260,8 +213,9 @@ function mount() {
 
   async function ask(text) {
     const q = text.trim().slice(0, MAX_INPUT);
-    if (!q || busy) return;
-    if (Date.now() - lastSent < COOLDOWN_MS) return;
+    if (!q) return;
+    if (busy) return notify("I'm still answering your last question.");
+    if (Date.now() - lastSent < COOLDOWN_MS) return notify("Please wait a moment before sending another message.");
     if (turns >= MAX_TURNS) {
       add("This chat is getting long. Please close and reopen the page to start a new one.", "bot");
       return;
@@ -276,9 +230,11 @@ function mount() {
     try {
       const data = await loadTenantData().catch(() => tenantData);
       const prompt = data.text ? `TENANT DATA (private, read only)\n<<<\n${data.text}\n>>>\n\nTenant question: ${q}` : q;
-      const result = await getChat().sendMessage(prompt);
+      const result = await getModel().generateContent({ contents: [...history, turnOf("user", prompt)] });
       turns++;
-      wait.textContent = result.response.text().trim() || "Sorry, I don't have an answer for that.";
+      const answer = result.response.text().trim();
+      wait.textContent = answer || "Sorry, I don't have an answer for that.";
+      if (answer) history = [...history, turnOf("user", q), turnOf("model", answer)].slice(-MAX_HISTORY * 2);
     } catch (err) {
       console.error(err);
       wait.textContent = explain(err);
@@ -290,15 +246,12 @@ function mount() {
     }
   }
 
-  // Phones: the chat takes over the whole screen and the page behind is locked
-  // (home.js locks scroll while an element with data-scroll-lock is visible).
   const phone = window.matchMedia("(max-width: 640px)");
   const fit = () => {
     const full = !panel.hidden && phone.matches;
     const vv = window.visualViewport;
     document.body.classList.toggle("cb-full", full);
     panel.toggleAttribute("data-scroll-lock", full);
-    // follow the visible area so the on-screen keyboard never covers the input
     panel.style.top = full && vv ? `${vv.offsetTop}px` : "";
     panel.style.height = full && vv ? `${vv.height}px` : "";
   };

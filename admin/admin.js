@@ -275,7 +275,7 @@ function createTimePicker(input, { placeholder = "Select a time" } = {}) {
   });
 }
 
-const LOGIN_PAGE = "index.html";
+const LOGIN_PAGE = "../index.html";
 const MAX_FLOOR = 2;
 const MAX_DECKS = 10;
 
@@ -465,25 +465,10 @@ $$(".nav-btn[data-target]").forEach((btn) =>
 );
 if (location.hash) showSection(location.hash.slice(1));
 
-const profileMenu = $("#profileMenu");
-const profileBtn = $("#profileBtn");
-function closeProfileMenu() {
-  profileMenu.hidden = true;
-  profileBtn.setAttribute("aria-expanded", "false");
-}
-profileBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  profileMenu.hidden = !profileMenu.hidden;
-  profileBtn.setAttribute("aria-expanded", String(!profileMenu.hidden));
-});
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".profile-wrap")) closeProfileMenu();
-});
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   $$(".modal:not([hidden])").forEach(closeModal);
   closeSidebar();
-  closeProfileMenu();
 });
 
 const profileImg = $("#profileImg");
@@ -511,6 +496,7 @@ const hideGate = () => { $("#gate").hidden = true; };
 const state = { rooms: [], reservations: [], repairs: [], users: [], bills: [], logs: [], proofs: [], announcements: [], templates: [], noticeLogs: [] };
 let floorFilter = "all";
 let adminEmail = "";
+let adminUid = "";
 let started = false;
 const failedListeners = new Set();
 
@@ -2113,6 +2099,18 @@ function renderProofBadge() {
   badge.hidden = !n;
 }
 
+const photoOf = (u) => (typeof u?.photo === "string" && u.photo.startsWith("data:image/") ? u.photo : "");
+const adminPhoto = (email) => {
+  const sender = state.users.find((u) => u.role === "admin" && email && u.email === email);
+  return photoOf(sender) || photoOf(state.users.find((u) => u.id === adminUid)) || DEFAULT_AVATAR;
+};
+// Saved on each announcement/notice so tenants can show the sender photo without reading admin profiles.
+const sentByFields = () => {
+  const photo = photoOf(state.users.find((u) => u.id === adminUid));
+  return { sentBy: adminEmail, ...(photo && photo.length < 150000 ? { sentByPhoto: photo } : {}) };
+};
+const adminAvatar = (email) => `<img class="avatar-initial" src="${esc(adminPhoto(email))}" alt="Admin" />`;
+
 function annItem(a) {
   const details = [];
   if (a.date) {
@@ -2128,7 +2126,7 @@ function annItem(a) {
 
   return `
     <div class="req-item">
-      <div class="avatar-initial">${esc(initials(a.title))}</div>
+      ${adminAvatar(a.sentBy)}
       <div class="req-main">
         <div class="req-title"><strong>${esc(a.title)}</strong></div>
         ${detailsHtml}
@@ -2190,7 +2188,7 @@ $("#annForm").addEventListener("submit", async (e) => {
   });
   if (!ok) return;
   await run($("#annSubmit"), async () => {
-    const annData = { title: topic, message, createdAt: serverTimestamp(), sentBy: adminEmail };
+    const annData = { title: topic, message, createdAt: serverTimestamp(), ...sentByFields() };
     const date = $("#annDate").value;
     const time = $("#annTime").value;
     const place = $("#annPlace").value.trim();
@@ -2314,7 +2312,7 @@ $("#noticeForm").addEventListener("submit", async (e) => {
       count: 1,
       recipients: [displayName(tenant)],
       createdAt: serverTimestamp(),
-      sentBy: adminEmail,
+      ...sentByFields(),
     });
     const box = $("#noticeResult");
     box.className = "notice-result ok";
@@ -2334,7 +2332,7 @@ function renderNoticeLogs() {
   $("#noticeList").innerHTML = list.length
     ? list.slice(0, 30).map((n) => `
         <div class="req-item">
-          <div class="avatar-initial">${esc(initials(n.title))}</div>
+          ${adminAvatar(n.sentBy)}
           <div class="req-main">
             <div class="req-title"><strong>${esc(n.title || "Notice")}</strong></div>
             <span class="req-sub">Sent to ${esc(n.count)} tenant${Number(n.count) === 1 ? "" : "s"} · ${esc(fmtDate(n.createdAt))}</span>
@@ -2372,9 +2370,8 @@ switchAnnAudience(annAudience.value);
 
 function startApp(user) {
   adminEmail = user.email || "";
-  $("#adminEmail").textContent = adminEmail || "—";
   $("#sidebarEmail").textContent = adminEmail || "Signed in";
-  if (user.photoURL) profileImg.src = user.photoURL;
+  adminUid = user.uid;
 
   renderRooms(); renderStats(); renderReservations(); renderRepairs();
   renderBillRooms(); renderUserSelect(); renderNoticeRecipients(); renderBills(); renderProofBadge(); renderAnnouncements(); renderNoticeLogs(); autofillBill();
@@ -2385,7 +2382,7 @@ function startApp(user) {
     queueTriage();
     renderRepairs();
   });
-  listen("users", "users", () => { renderUserSelect(); renderNoticeRecipients(); renderTenantModal(); renderGateLog(); });
+  listen("users", "users", () => { profileImg.src = adminPhoto(adminEmail); renderAnnouncements(); renderNoticeLogs(); renderUserSelect(); renderNoticeRecipients(); renderTenantModal(); renderGateLog(); });
   listen("timelogs", "logs", renderGateLog);
   listen("bills", "bills", renderBills);
   listen("paymentProofs", "proofs", renderProofBadge);

@@ -148,19 +148,11 @@ svg {
 }
 
 .brand-logo {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-md);
-  background: var(--primary);
-  color: #fff;
-}
-
-.brand-logo svg {
-  width: 22px;
-  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .brand-text {
@@ -837,6 +829,23 @@ svg {
   min-width: 0;
 }
 
+.item.ann-item {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.ann-main {
+  flex: 1;
+  min-width: 0;
+}
+.ann-avatar {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--primary-soft);
+}
+
 .item.unread {
   border-color: #b5dbd6;
   background: var(--surface);
@@ -1218,6 +1227,11 @@ svg {
     padding: var(--space-4);
   }
 
+  .item.ann-item {
+    flex-direction: row;
+    gap: var(--space-3);
+  }
+
   .item.unread::before {
     left: 6px;
     top: var(--space-5);
@@ -1311,4 +1325,179 @@ html.scroll-locked {
 @keyframes sheet-up {
   from { transform: translateY(100%); }
   to { transform: none; }
+}
+
+/* ---------- Printable bill ---------- */
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  /* zero page margin also removes the browser's date, title and URL header/footer */
+  @page {
+    margin: 0;
+  }
+
+  body > *:not(#printSheet) {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .print-sheet {
+    display: block;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 16mm 0;
+    color: #0f1b2a;
+    font-family: "Plus Jakarta Sans", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .ps-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid #0f766e;
+  }
+
+  .ps-logo {
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .ps-brand {
+    flex: 1;
+  }
+
+  .print-sheet h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 1.15;
+  }
+
+  .ps-brand p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: #4a5b6c;
+  }
+
+  .ps-doc {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .ps-doc strong {
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #0b5f59;
+  }
+
+  .ps-doc span {
+    font-size: 12px;
+    color: #4a5b6c;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-sheet .ps-status {
+    display: inline-block;
+    margin: 0 0 18px;
+    padding: 3px 16px;
+    border: 2px solid #146c43;
+    border-radius: 6px;
+    color: #146c43;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    transform: rotate(-3deg);
+  }
+
+  .print-sheet .ps-meta {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px 24px;
+    margin: 0 0 22px;
+  }
+
+  .print-sheet .ps-meta dt {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #4a5b6c;
+  }
+
+  .print-sheet .ps-meta dd {
+    margin: 2px 0 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 20px;
+  }
+
+  .print-sheet th {
+    padding: 8px 0;
+    border-bottom: 1px solid #0f1b2a;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+    color: #4a5b6c;
+  }
+
+  .print-sheet td {
+    padding: 9px 0;
+    border-bottom: 1px solid #cbd5d4;
+  }
+
+  .print-sheet th:last-child,
+  .print-sheet td:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-sheet tfoot td {
+    padding: 12px 10px;
+    border-bottom: 0;
+    background: #e4f3f1;
+    color: #0b5f59;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .print-sheet .ps-note,
+  .print-sheet .ps-foot {
+    margin: 0;
+    color: #4a5b6c;
+    font-size: 12px;
+  }
+
+  .print-sheet .ps-note {
+    padding-top: 14px;
+    border-top: 1px dashed #cbd5d4;
+  }
+
+  .print-sheet .ps-foot {
+    margin-top: 4px;
+    font-size: 11px;
+  }
 }

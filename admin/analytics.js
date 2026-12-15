@@ -100,6 +100,7 @@ document.addEventListener("click", (e) => {
 });
 
 const profileImg = $("#profileImg");
+const photoOf = (u) => (typeof u?.photo === "string" && u.photo.startsWith("data:image/") ? u.photo : "");
 profileImg.src = DEFAULT_AVATAR;
 profileImg.addEventListener("error", () => { profileImg.src = DEFAULT_AVATAR; });
 
@@ -147,8 +148,10 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) {
     return showGate({ title: "Please sign in", text: "You need to sign in with an admin account to open this page." });
   }
+  let adminData = null;
   try {
     const snap = await getDoc(doc(db, "users", user.uid));
+    adminData = snap.exists() ? snap.data() : null;
     if (!(snap.exists() && snap.data().role === "admin")) {
       return showGate({
         title: "Admins only",
@@ -170,7 +173,8 @@ onAuthStateChanged(auth, async (user) => {
     started = true;
     adminEmail = user.email || "";
     $("#adminEmail").textContent = adminEmail || "—";
-    if (user.photoURL) profileImg.src = user.photoURL;
+    $("#adminName").textContent = adminData?.fullName || user.displayName || "Administrator";
+    profileImg.src = photoOf(adminData) || user.photoURL || DEFAULT_AVATAR;
     startPage();
   }
 });
